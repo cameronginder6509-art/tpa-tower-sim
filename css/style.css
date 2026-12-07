@@ -43,7 +43,7 @@ h1 span { color: var(--acc); }
 @media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
 
 /* ---------- CRC window ---------- */
-#app { position: fixed; inset: 0; display: grid; grid-template-rows: 26px 24px 1fr 210px; background: #000; }
+#app { position: fixed; inset: 0; display: grid; grid-template-rows: 26px 24px 1fr; background: #000; }
 .titlebar { display: flex; align-items: center; gap: 10px; padding: 0 8px; background: #191919; font: 12px "Segoe UI", sans-serif; border-bottom: 1px solid #000; white-space: nowrap; overflow: hidden; }
 .titlebar .ham { font-size: 16px; color: #aaa; } .crc { color: #ddd; }
 .titlebar .sep { width: 1px; height: 14px; background: #333; }
@@ -138,3 +138,27 @@ h1 span { color: var(--acc); }
 #fpwin { position: fixed; z-index: 15; width: 470px; background: #1b1b1b; border: 1px solid #4a4a4a; box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 12px "Segoe UI", sans-serif; padding: 6px 8px; }
 #fpwin .fpe-h { cursor: move; background: #2a2a2a; margin: -6px -8px 6px; padding: 4px 8px; }
 .hidden { display: none !important; }
+
+/* ---------- CRC floating windows ---------- */
+.cw { position: absolute; z-index: 8; display: flex; flex-direction: column; background: #0a0a0a; border: 1px solid #3c3c3c; box-shadow: 0 2px 10px rgba(0,0,0,.6); min-width: 180px; min-height: 80px; resize: both; overflow: hidden; }
+.cw-t { flex: none; height: 20px; line-height: 20px; padding: 0 6px; background: #1d1d1d; color: #e8e8e8; font: 12px "Segoe UI", sans-serif; cursor: move; user-select: none; display: flex; justify-content: space-between; white-space: nowrap; overflow: hidden; }
+.cw-x { color: #aaa; cursor: pointer; padding-left: 8px; } .cw-x:hover { color: #fff; }
+.cw-tabs { flex: none; background: #141414; font: 12px "Segoe UI", sans-serif; border-bottom: 1px solid #2a2a2a; } .cw-tabs span { display: inline-block; padding: 2px 10px; color: #ddd; background: #0a0a0a; border-right: 1px solid #2a2a2a; }
+.cw-b { flex: 1; overflow: auto; min-height: 0; font: 12px "Segoe UI", sans-serif; color: #ddd; }
+.msgb { display: flex; flex-direction: column; } .msgb #log { flex: 1; font: 13px/1.35 Consolas, "Lucida Console", monospace; padding: 2px 4px; }
+.msgb .cmdline { border-top: 1px solid #2a2a2a; padding: 3px 4px; } .msgb #cmd { font-size: 14px; padding: 3px 6px; }
+.l .ts::before { content: "["; } .l .ts::after { content: "]"; } .l .ts { color: #9a9a9a; margin-right: 6px; }
+.l.atc .who, .l.atc .tx { color: #7fe7ff; } .l.info .who, .l.info .tx { color: #e8e85a; }
+.grp { color: #4fc3f7; padding: 3px 6px 1px; font-size: 12px; } .ctl { color: #3fa9f5; padding: 1px 18px; display: flex; justify-content: space-between; font-size: 12px; } .ctl span { color: #8bb; } .ctl.me { color: #fff; }
+#w-ctl #pending, #w-ctl #coord { padding: 2px 8px 4px 18px; }
+.vs-top { display: flex; gap: 4px; padding: 6px; } .vs-top button { flex: 1; background: #2e2e3a; border: 1px solid #44445a; color: #ddd; font-size: 11px; padding: 4px 2px; }
+.vs-row { margin: 4px 6px; border: 1px solid #555; padding: 6px; background: #121212; } .vs-f { color: #fff; margin-bottom: 6px; } .vs-f .fq { color: #4fc3f7; margin-right: 10px; }
+.vs-btns { display: flex; gap: 3px; } .vs-btns button { flex: 1; background: #050505; border: 1px solid #444; color: #ddd; font-size: 11px; padding: 3px 0; }
+.vs-btns button.on { background: #0c6a0c; border-color: #1a9a1a; color: #fff; } #vs-tx.on { background: #a01010; border-color: #ff4040; color: #fff; } #vs-rx.rx { background: #18c818; color: #000; }
+.vs-help { color: #888; padding: 4px 8px; font-size: 11px; } .vs-help b { color: #ddd; }
+#w-fp #fpe { background: transparent; padding: 6px 8px; }
+#menu { position: fixed; top: 24px; left: 4px; z-index: 30; background: #1d1d1d; border: 1px solid #444; font: 12px "Segoe UI", sans-serif; } #menu div { padding: 5px 14px; cursor: pointer; color: #ddd; } #menu div:hover { background: #2c4a6a; }
+.titlebar .ham { cursor: pointer; }
+.ptt.listen { background: #5a0d0d; border-color: #ff4d4d; color: #fff; } .ptt.listen b { color: #ffd0d0; }
+.ptt.proc { background: #4a3a05; border-color: #e0b020; color: #fff; } .ptt.ok { background: #0f3f19; border-color: #2fd16b; color: #fff; }
+.ptt.confirm { background: #0b3550; border-color: #4fc3f7; color: #fff; } .ptt.fail { background: #3f3a08; border-color: #e6d34a; color: #fff; }

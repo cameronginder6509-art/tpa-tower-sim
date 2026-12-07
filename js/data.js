@@ -110,9 +110,9 @@ D.SECTOR_NAME = { F: 'Tampa Approach', P: 'Tampa Approach', L: 'Tampa Approach',
 
 /* ---------- Aircraft performance ---------- */
 const CAT = {
-  J: { vapp: 140, vr: 150, vcl: 250, accel: 4.2, cr: 2600, dr: 1500, tr: 2.6, patOff: 1.6, patAlt: 1500, decel: 4.5, exitMin: 4800, taxi: 18 },
-  T: { vapp: 115, vr: 110, vcl: 200, accel: 3.4, cr: 1600, dr: 1200, tr: 3.0, patOff: 1.2, patAlt: 1500, decel: 4, exitMin: 3200, taxi: 16 },
-  P: { vapp: 70, vr: 58, vcl: 85, accel: 2.6, cr: 700, dr: 700, tr: 4.5, patOff: 0.8, patAlt: 1000, decel: 3, exitMin: 1500, taxi: 12, patSpd: 90 },
+  J: { vapp: 140, vr: 150, vcl: 250, accel: 4.2, cr: 2600, dr: 1500, tr: 2.6, patOff: 1.6, patAlt: 1500, decel: 4.5, exitMin: 4800, taxi: 15 },
+  T: { vapp: 115, vr: 110, vcl: 200, accel: 3.4, cr: 1600, dr: 1200, tr: 3.0, patOff: 1.2, patAlt: 1500, decel: 4, exitMin: 3200, taxi: 14 },
+  P: { vapp: 70, vr: 58, vcl: 85, accel: 2.6, cr: 700, dr: 700, tr: 4.5, patOff: 0.8, patAlt: 1000, decel: 3, exitMin: 1500, taxi: 10, patSpd: 90 },
 };
 D.TYPES = {
   B737: ['J', 'E', 'Boeing 737', 'Boeing seven thirty seven', 135], B738: ['J', 'E', 'Boeing 737', 'Boeing seven thirty seven', 145], B739: ['J', 'E', 'Boeing 737', 'Boeing seven thirty seven', 148],

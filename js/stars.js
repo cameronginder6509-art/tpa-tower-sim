@@ -172,6 +172,13 @@ const STARS = (() => {
       if (S.icons) {
         ctx.save(); ctx.translate(x, y); ctx.rotate(U.rad(p.hdg)); ctx.fillStyle = dbCol; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
       } else {
+        if (ac.kind === 'amb' && !ac.assoc) {   // unassociated beacon target: blue circle with an X, like CRC
+          ctx.strokeStyle = '#2f7dff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.stroke();
+          ctx.strokeStyle = '#a8ffa8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3); ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3); ctx.stroke();
+          ctx.strokeStyle = COL.ldb; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y - 30); ctx.stroke();
+          ctx.fillStyle = COL.ldb; ctx.font = font(13); ctx.fillText(U.pad(Math.max(0, Math.round(p.alt / 100)), 3), x + 2, y - 32);
+          continue;
+        }
         ctx.fillStyle = '#1e64ff'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill();
         ctx.fillStyle = dbCol; ctx.font = font(13, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(posSymbol(ac), x, y + 0.5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }

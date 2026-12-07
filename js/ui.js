@@ -7,7 +7,8 @@ const UI = (() => {
   U_.sel = null;
 
   /* ---------- loader ---------- */
-  const cfg = { airport: 'KTPA', position: 'TPA_TWR', flow: 'AUTO', density: 'normal', vfr: true, r1028: false, weather: 'real' };
+  const cfg = { airport: 'KTPA', position: 'TPA_TWR', flow: 'AUTO', density: 'normal', vfr: true, r1028: false, weather: 'real', pace: '0.6' };
+  const PACE = { '0.4': 'SLOW', '0.6': 'NORMAL', '1': 'FAST' };
   function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== id)); }
   function seg(el, key) {
     el.querySelectorAll('button').forEach(b => {
@@ -51,6 +52,7 @@ const UI = (() => {
   function start() {
     SIM.onLog = addLog;
     SIM.init({ ...cfg });
+    SIM.pace = +cfg.pace; paceBtn();
     $('#loader').classList.add('hidden'); $('#app').classList.remove('hidden');
     STARS.init($('#stars-canvas'), $('#stars-dcb'));
     SAID.init($('#said-canvas'), $('#said-dcb'));
@@ -62,6 +64,7 @@ const UI = (() => {
     started = true; last = performance.now(); requestAnimationFrame(frame);
     $('#cmd').focus();
     pttState('idle');
+    initWindows();
   }
   function briefing() {
     const w = SIM.wx, o = SIM.ops;
@@ -111,27 +114,50 @@ const UI = (() => {
     finally { renderPanels(true); }
   }
   /* voice: what the recognizer heard -> command */
+  /* voice: what the recognizer heard -> command (confirm anything uncertain; never guess a clearance) */
+  let pendingVoice = null;
   function voiceResult(text, p) {
-    addLog('voice', `"${text}"`);
-    pttState('idle');
-    if (p.line) {
-      if (!run(p.line)) { if (p.ac && p.ac.onFreq) SIM.pilotSay(p.ac, PH.join([SIM.csPhr(p.ac, p.ac.estab), PH.P('say again?')]), 1.2); }
+    addLog('voice', `"${text}"${p.line ? '  →  ' + p.line : ''}`);
+    const inp = $('#cmd');
+    if (p.ok && !p.needConfirm) {
+      if (run(p.line)) { pttState('ok', p.line); return; }
+      pttState('fail', 'Not valid now: ' + $('#cmderr').textContent);
+      if (p.ac && p.ac.onFreq) SIM.pilotSay(p.ac, PH.join([SIM.csPhr(p.ac, p.ac.estab), PH.P('unable, say again?')]), 1.2);
+      inp.value = p.line; inp.focus();
       return;
     }
+    if (p.line) {                                  // understood but uncertain: hold for confirmation
+      pendingVoice = p.line; inp.value = p.line; inp.focus(); inp.select();
+      pttState('confirm', `${p.line} — ${p.why}. Enter = send, Esc = cancel`);
+      $('#cmderr').textContent = 'CONFIRM?';
+      return;
+    }
+    pttState('fail', p.why || 'Say again');
     if (p.ac && p.ac.onFreq) SIM.pilotSay(p.ac, PH.join([SIM.csPhr(p.ac, p.ac.estab), PH.P('say again?')]), 1.2);
     else SIM.pilotSay(null, PH.P('Station calling Tampa Tower, say again'), 1.2);
-    $('#cmderr').textContent = p.error;
+    $('#cmderr').textContent = p.error || 'SAY AGAIN';
+    inp.value = ''; inp.placeholder = `Heard: "${text}" — type the command instead (fallback)`;
   }
+  let pttTimer = 0;
   function pttState(state, text) {
     const el = $('#ptt'); if (!el) return;
     el.className = 'ptt ' + state;
-    el.innerHTML = state === 'tx' ? `<b>TX</b> ${text || '…'}` : state === 'err' ? `⚠ ${text}` : `PTT <b>${AUDIO_CFG.pttLabel}</b>`;
+    const esc = t => String(t || '').replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
+    el.innerHTML = state === 'listen' ? `<b>● LISTENING</b> ${esc(text) || '…speak now'}`
+      : state === 'proc' ? `<b>◌ PROCESSING</b> ${esc(text)}`
+      : state === 'ok' ? `<b>✓ SENT</b> ${esc(text)}`
+      : state === 'confirm' ? `<b>? CONFIRM</b> ${esc(text)}`
+      : state === 'fail' ? `<b>✗ SAY AGAIN</b> ${esc(text)}`
+      : state === 'err' ? `⚠ ${esc(text)}` : `PTT <b>${esc(AUDIO_CFG.pttLabel)}</b>`;
+    const tx = document.querySelector('#vs-tx'); if (tx) tx.classList.toggle('on', state === 'listen');
+    clearTimeout(pttTimer);
+    if (['ok', 'fail', 'err'].includes(state)) pttTimer = setTimeout(() => pttState('idle'), state === 'ok' ? 3500 : 7000);
   }
   function initInput() {
     const inp = $('#cmd');
     inp.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim() === '?') { inp.value = ''; toggleHelp(); return; } run(inp.value); }
-      else if (e.key === 'Escape') { inp.value = ''; $('#cmderr').textContent = ''; hideFP(); }
+      if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim() === '?') { inp.value = ''; toggleHelp(); return; } const wasVoice = pendingVoice; if (run(inp.value) && wasVoice) { pendingVoice = null; pttState('ok', wasVoice); } inp.placeholder = 'DAL8890 CTL   ·   890 CTO   ·   or hold push-to-talk and speak   ·   ? for commands'; }
+      else if (e.key === 'Escape') { inp.value = ''; $('#cmderr').textContent = ''; hideFP(); if (pendingVoice) { pendingVoice = null; pttState('idle'); addLog('voice', 'Voice command cancelled.'); } }
       else if (e.key === 'ArrowUp') { e.preventDefault(); if (hist.length) { hi = Math.min(hi + 1, hist.length - 1); inp.value = hist[hi]; } }
       else if (e.key === 'ArrowDown') { e.preventDefault(); hi = Math.max(hi - 1, -1); inp.value = hi >= 0 ? hist[hi] : ''; }
     });
@@ -147,6 +173,7 @@ const UI = (() => {
     document.querySelectorAll('.tab').forEach(t => t.onclick = () => setView(t.dataset.view));
     $('#btn-pause').onclick = togglePause;
     document.querySelectorAll('.rate').forEach(b => b.onclick = () => setRate(+b.dataset.r));
+    $('#btn-pace').onclick = () => { const k = Object.keys(PACE); cfg.pace = k[(k.indexOf(cfg.pace) + 1) % k.length]; SIM.pace = +cfg.pace; paceBtn(); };
     document.querySelectorAll('.skip').forEach(b => b.onclick = () => skip(+b.dataset.s));
     $('#btn-help').onclick = toggleHelp; $('#help-close').onclick = toggleHelp;
     $('#btn-audio').onclick = () => openAudio();
@@ -155,6 +182,40 @@ const UI = (() => {
     PTT.bind();
     initAudio();
   }
+  /* CRC-style floating windows: drag by title, resize from the corner, layout remembered */
+  function initWindows() {
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem('towersim.windows') || '{}'); } catch (e) { }
+    const save = () => { const o = {}; document.querySelectorAll('.cw').forEach(w => { o[w.id] = { l: w.offsetLeft, t: w.offsetTop, w: w.offsetWidth, h: w.offsetHeight, hid: w.classList.contains('hidden') }; }); try { localStorage.setItem('towersim.windows', JSON.stringify(o)); } catch (e) { } };
+    const place = w => {
+      const p = saved[w.id], host = $('#app');
+      if (p && p.l < host.clientWidth - 40 && p.t < host.clientHeight - 20) { Object.assign(w.style, { left: p.l + 'px', top: p.t + 'px', width: p.w + 'px', height: p.h + 'px', right: 'auto', bottom: 'auto' }); w.classList.toggle('hidden', !!p.hid); }
+      else { w.setAttribute('style', w.dataset.def); }
+    };
+    document.querySelectorAll('.cw').forEach(w => {
+      place(w);
+      w.querySelector('.cw-x').onclick = () => { w.classList.add('hidden'); save(); };
+      const t = w.querySelector('.cw-t');
+      t.onmousedown = e => {
+        if (e.target.classList.contains('cw-x')) return;
+        const r = w.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+        const mv = m => { w.style.left = Math.max(0, m.clientX - ox) + 'px'; w.style.top = Math.max(26, m.clientY - oy) + 'px'; w.style.right = 'auto'; w.style.bottom = 'auto'; };
+        const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); save(); };
+        window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+      };
+      w.addEventListener('mouseup', save);
+    });
+    $('#btn-menu').onclick = () => $('#menu').classList.toggle('hidden');
+    document.querySelectorAll('#menu div').forEach(d => d.onclick = () => {
+      $('#menu').classList.add('hidden');
+      if (d.dataset.reset) { saved = {}; document.querySelectorAll('.cw').forEach(w => { w.classList.remove('hidden'); place(w); }); save(); return; }
+      const w = $('#' + d.dataset.w); w.classList.toggle('hidden'); save();
+    });
+    $('#vs-spkr').classList.toggle('on', AUDIO_CFG.voices);
+    $('#vs-spkr').onclick = () => { VOICE.set(!AUDIO_CFG.voices); $('#vs-spkr').classList.toggle('on', AUDIO_CFG.voices); };
+    $('#vs-tx').onmousedown = () => PTT.begin(); $('#vs-tx').onmouseup = () => PTT.end(); $('#vs-tx').onmouseleave = () => PTT.isHolding() && PTT.end();
+    $('#vs-ptt').textContent = AUDIO_CFG.pttLabel;
+  }
+  function paceBtn() { const b = $('#btn-pace'); if (b) b.textContent = 'PACE ' + PACE[cfg.pace]; }
   function toggleHelp() { $('#help').classList.toggle('hidden'); }
   function togglePause() { SIM.paused = !SIM.paused; $('#btn-pause').textContent = SIM.paused ? '▶ RESUME' : '❚❚ PAUSE'; $('#btn-pause').classList.toggle('on', SIM.paused); if (SIM.paused && window.speechSynthesis) speechSynthesis.cancel(); }
   function setRate(r) { SIM.rate = [1, 2, 4].includes(r) ? r : 1; document.querySelectorAll('.rate').forEach(b => b.classList.toggle('on', +b.dataset.r === SIM.rate)); }
@@ -173,7 +234,7 @@ const UI = (() => {
     const set = (id, v) => { const el = $(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; };
     set('#au-vol', AUDIO_CFG.vol); set('#au-voices', AUDIO_CFG.voices); set('#au-clicks', AUDIO_CFG.clicks);
     $('#au-ptt').textContent = AUDIO_CFG.pttLabel;
-    $('#au-ptt').onclick = () => { $('#au-ptt').textContent = 'Press a key or mouse button…'; PTT.capture(k => { AUDIO_CFG.ptt = k.code; AUDIO_CFG.pttLabel = k.label; saveAudioCfg(); $('#au-ptt').textContent = k.label; pttState('idle'); }); };
+    $('#au-ptt').onclick = () => { $('#au-ptt').textContent = 'Press a key or mouse button…'; PTT.capture(k => { AUDIO_CFG.ptt = k.code; AUDIO_CFG.pttLabel = k.label; saveAudioCfg(); $('#au-ptt').textContent = k.label; pttState('idle'); const vp = document.querySelector('#vs-ptt'); if (vp) vp.textContent = k.label; }); };
     $('#au-vol').oninput = e => { AUDIO_CFG.vol = +e.target.value; saveAudioCfg(); };
     $('#au-voices').onchange = e => VOICE.set(e.target.checked);
     $('#au-clicks').onchange = e => { AUDIO_CFG.clicks = e.target.checked; saveAudioCfg(); };
@@ -229,6 +290,7 @@ const UI = (() => {
     const now = performance.now();
     if (!force && now - lastPanel < 250) return; lastPanel = now;
     const z = SIM.zulu();
+    const rx = $('#vs-rx'); if (rx) rx.classList.toggle('rx', !PTT.isHolding() && SIM.t < SIM.radioBusy + 0.2 && SIM.radioBusy - SIM.t > 0.5);
     $('#clock').textContent = `${U.pad(z.getUTCHours(), 2)}${U.pad(z.getUTCMinutes(), 2)}:${U.pad(z.getUTCSeconds(), 2)}Z`;
     $('#score').textContent = `SCORE ${SIM.score}`;
     $('#stats').textContent = `ARR ${SIM.stats.arr} · DEP ${SIM.stats.dep} · VFR ${SIM.stats.vfr} · T&G ${SIM.stats.tg} · GA ${SIM.stats.ga} · ERR ${SIM.stats.viol}`;
@@ -277,7 +339,7 @@ const UI = (() => {
   let last = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!SIM.paused) { let rem = dt * SIM.rate; while (rem > 0) { const s = Math.min(0.1, rem); SIM.step(s); rem -= s; } }
+    if (!SIM.paused) { let rem = dt * SIM.rate * (SIM.pace || 0.6); while (rem > 0) { const s = Math.min(0.1, rem); SIM.step(s); rem -= s; } }
     if (view === 'stars' || view === 'split') STARS.draw();
     if (view === 'said' || view === 'split') SAID.draw();
     renderPanels(false);

@@ -418,7 +418,7 @@ SIM.steer = (ac, p, dt, spd, next) => {
   if (Math.abs(err) > 50) tgt = Math.min(tgt, 5); else if (Math.abs(err) > 20) tgt = Math.min(tgt, 9);
   if (corner > 40 && d < 450) tgt = Math.min(tgt, 9 + (d / 450) * (spd - 9));
   ac.gs += U.clamp(tgt - ac.gs, -5 * dt, 2 * dt);
-  const rate = U.clamp(600 / Math.max(ac.gs, 4), 6, 40);            // tighter turns at low speed
+  const rate = U.clamp(380 / Math.max(ac.gs, 4), 5, 22);            // nosewheel steering: gentle, tighter only when slow
   ac.hdg = U.n360(ac.hdg + U.clamp(err, -rate * dt, rate * dt));
   const lead = corner > 20 ? Math.min(90, ac.gs * U.KT * 2.5) : 18;  // begin the turn a little early
   if (d <= Math.max(lead, ac.gs * U.KT * dt * 1.2)) return true;
@@ -447,7 +447,7 @@ SIM.beginLineup = ac => {
   ac.phase = 'lineup'; ac.onRunway = r.strip; ac.path = [{ x: r.thr.x + r.dir.x * 150, y: r.thr.y + r.dir.y * 150 }, { x: r.thr.x + r.dir.x * 420, y: r.thr.y + r.dir.y * 420 }];
 };
 SIM.lineup = (ac, dt) => {
-  if (SIM.steer(ac, ac.path[0], dt, 9, ac.path[1])) {
+  if (SIM.steer(ac, ac.path[0], dt, 6, ac.path[1])) {
     ac.path.shift();
     if (ac.path.length) return;
     ac.hdg = D.RWY[ac.depRwy].trueHdg;
@@ -686,8 +686,11 @@ SIM.snapshot = () => {
     ac.disp = { x: ac.x, y: ac.y, alt: ac.alt, gs: ac.gs, hdg: ac.hdg };
   }
 };
+/* scheduled pilot reactions */
+SIM.later = (delay, fn) => { (SIM.timers = SIM.timers || []).push({ at: SIM.t + delay, fn }); };
 SIM.step = dt => {
   SIM.t += dt;
+  if (SIM.timers && SIM.timers.length) { const due = SIM.timers.filter(x => x.at <= SIM.t); SIM.timers = SIM.timers.filter(x => x.at > SIM.t); due.forEach(x => x.fn()); }
   for (const ac of SIM.acs) if (!ac.dead) SIM.update(ac, dt);
   SIM.acs = SIM.acs.filter(a => !a.dead);
   SIM.spawner();

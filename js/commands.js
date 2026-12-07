@@ -59,6 +59,7 @@ const CMD = (() => {
       const what = { land: 'cleared to land', tg: 'cleared touch-and-go', opt: 'cleared for the option', low: 'cleared low approach' }[kind];
       cleared(c, r, what);
       c.rb.push(P(`${what} ${PH.rwyT(r)}`, `${what} ${PH.rwySp(r)}`));
+      c.now.push(() => { ac.clr = k; ac.f.gaDone = false; });   // pilot has the clearance as soon as it's issued
       c.acts.push(() => {
         ac.clr = k; ac.f.gaDone = false;
         if (k === 'land' && ac.wantsTG) ac.circuits = 1;
@@ -285,7 +286,7 @@ const CMD = (() => {
     else if (!ac) { if (UI.sel && !UI.sel.dead && !(toks.length === 1 && /^[A-Z]{3}\d+$|^N\d/.test(toks[0]))) ac = UI.sel; else err('NO FLIGHT'); }
     UI.select(ac);
     if (!toks.length) return 'OK';
-    const c = { ac, say: [], rb: [], acts: [], flags: {} };
+    const c = { ac, say: [], rb: [], acts: [], now: [], flags: {} };
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i];
       let arg = null;
@@ -305,11 +306,12 @@ const CMD = (() => {
       const body = [...head, ...c.say];
       const tx = PH.join(body); tx.t += '.'; tx.s += '.';
       SIM.atcSay(ac, tx);
+      c.now.forEach(f => f());
       if (!c.noRb) {
         const rb = PH.join([...c.rb, SIM.csPhr(ac, true)]);
         const acts = c.acts.slice();
         ac.f.rbPending = true;
-        SIM.pilotSay(ac, PH.cap(rb), U.rand(1.0, 2.2), { force: true, rb: true, then: () => { ac.f.rbPending = false; acts.forEach(f => f()); } });
+        SIM.pilotSay(ac, PH.cap(rb), U.rand(1.5, 3.0), { force: true, rb: true, then: () => { SIM.later(U.rand(1, 3), () => { ac.f.rbPending = false; acts.forEach(f => f()); }); } });
       } else c.acts.forEach(f => f());
     } else c.acts.forEach(f => f());
     return 'OK';

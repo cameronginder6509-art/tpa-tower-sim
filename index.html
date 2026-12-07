@@ -57,6 +57,7 @@
         <div class="row"><span>Weather</span><div class="seg" data-key="weather"><button data-v="real">Live KTPA METAR + radar</button><button data-v="random">Simulated</button></div></div>
         <div class="row"><span>Live METAR</span><div class="metar" id="metar-preview">Fetching…</div></div>
         <div class="row"><span>Runway flow</span><div class="seg" data-key="flow"><button data-v="AUTO">AUTO (by wind)</button><button data-v="N">NORTH · land 1L / depart 1R</button><button data-v="S">SOUTH · land 19L / depart 19R</button></div></div>
+        <div class="row"><span>Aircraft speed</span><div class="seg" data-key="pace"><button data-v="0.4">Slow (0.4×)</button><button data-v="0.6">Normal (0.6×)</button><button data-v="1">Fast (real time)</button></div></div>
         <div class="row"><span>Traffic</span><div class="seg" data-key="density"><button data-v="light">Light</button><button data-v="normal">Moderate</button><button data-v="heavy">Push</button></div></div>
         <div class="row"><span>VFR traffic</span><div class="seg" data-key="vfr"><button data-v="true">On</button><button data-v="false">Off</button></div></div>
         <div class="row"><span>Runway 10/28</span><div class="seg" data-key="r1028"><button data-v="false">Inactive (to GC)</button><button data-v="true">Active</button></div></div>
@@ -74,7 +75,7 @@
 <!-- ================= CRC WINDOW ================= -->
 <div id="app" class="hidden">
   <div class="titlebar">
-    <span class="ham">≡</span><span class="crc">CRC : 1</span>
+    <span class="ham" id="btn-menu" title="Windows">≡</span><div id="menu" class="hidden"><div data-w="w-msg">Messages</div><div data-w="w-ctl">Controllers</div><div data-w="w-vsw">Voice Switch</div><div data-w="w-fp">Flight Plan Editor</div><div data-reset="1">Reset window layout</div></div><span class="crc">CRC : 1</span>
     <span class="sep"></span>
     <span id="atis"></span>
     <span id="ptt" class="ptt idle"></span>
@@ -82,6 +83,7 @@
     <span id="stats"></span>
     <span id="score">SCORE 0</span>
     <span id="clock"></span>
+    <button id="btn-pace" title="Aircraft speed: Slow / Normal / Fast">PACE NORMAL</button>
     <button id="btn-pause">❚❚ PAUSE</button>
     <button class="rate on" data-r="1">1×</button><button class="rate" data-r="2">2×</button><button class="rate" data-r="4">4×</button>
     <button class="skip" data-s="15" title="Skip ahead 15 seconds">⏭ 15s</button><button class="skip" data-s="60" title="Skip ahead 1 minute">⏭ 1m</button>
@@ -98,16 +100,41 @@
     <div class="pane" id="stars-pane"><div class="sdcb" id="stars-dcb"></div><canvas id="stars-canvas"></canvas></div>
     <div class="pane" id="said-pane"><div class="adcb" id="said-dcb"></div><canvas id="said-canvas"></canvas></div>
   </div>
-  <div class="bottom">
-    <div class="comms">
+  <!-- CRC floating windows -->
+  <div class="cw" id="w-ctl" data-def="right:240px;bottom:245px;width:238px;height:200px">
+    <div class="cw-t">Controllers<span class="cw-x">✕</span></div>
+    <div class="cw-b">
+      <div class="grp">⌃ TPA</div>
+      <div class="ctl me">TPA_TWR <span>119.500</span></div>
+      <div class="ctl">TPA_GND <span>121.700</span></div>
+      <div class="ctl">TPA_DEL <span>133.600</span></div>
+      <div class="ctl">TPA_F_APP <span>118.500</span></div>
+      <div class="ctl">TPA_P_APP <span>125.300</span></div>
+      <div class="ctl">TPA_L_APP <span>120.475</span></div>
+      <div class="grp">⌃ Calls pending</div><div id="pending"></div>
+      <div class="grp">⌃ Coordination (GC)</div><div id="coord"></div>
+    </div>
+  </div>
+  <div class="cw" id="w-vsw" data-def="right:0px;bottom:245px;width:238px;height:200px">
+    <div class="cw-t">Voice Switch<span class="cw-x">✕</span></div>
+    <div class="cw-b">
+      <div class="vs-top"><button>Extend Primary Freq</button><button>Add Secondary Freq</button></div>
+      <div class="vs-row"><div class="vs-f"><span class="fq">119.500</span> TPA - Local Control 1</div>
+        <div class="vs-btns"><button id="vs-tx">TX</button><button id="vs-rx" class="on">RX</button><button id="vs-spkr">SPKR</button><button class="on">XC</button><button>XCA</button></div></div>
+      <div class="vs-help">Hold <b id="vs-ptt">Left Ctrl</b> to transmit</div>
+    </div>
+  </div>
+  <div class="cw" id="w-msg" data-def="right:0px;bottom:0px;width:576px;height:243px">
+    <div class="cw-t">Messages - Connected as TPA_TWR - Session is ACTIVE<span class="cw-x">✕</span></div>
+    <div class="cw-tabs"><span class="on">Main</span></div>
+    <div class="cw-b msgb">
       <div id="log"></div>
-      <div class="cmdline"><span class="prompt">TPA_TWR&gt;</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL8890 CTL   ·   890 CTO   ·   or hold push-to-talk and speak   ·   ? for commands"><span id="cmderr"></span></div>
+      <div class="cmdline"><span class="prompt">&gt;</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL8890 CTL   ·   890 CTO   ·   or hold push-to-talk and speak   ·   ? for commands"><span id="cmderr"></span></div>
     </div>
-    <div class="side">
-      <div class="box"><div class="bh">CALLS PENDING</div><div id="pending"></div></div>
-      <div class="box"><div class="bh">COORDINATION (GC)</div><div id="coord"></div></div>
-    </div>
-    <div id="fpe"></div>
+  </div>
+  <div class="cw" id="w-fp" data-def="right:580px;bottom:0px;width:480px;height:200px">
+    <div class="cw-t">Flight Plan Editor<span class="cw-x">✕</span></div>
+    <div class="cw-b"><div id="fpe"></div></div>
   </div>
   <div id="fpwin" class="hidden"></div>
   <div id="help" class="hidden">

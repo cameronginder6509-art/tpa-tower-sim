@@ -1,12 +1,12 @@
 'use strict';
 /* ===== SAID (Saab Surface Awareness Initiative Display) ===== */
 const SAID = (() => {
-  const S = { scale: 0.075, cx: 900, cy: 0, rot: 0, night: false, vectors: true, db: true, ldr: 2, char: 1, hist: [] };
+  const S = { scale: 0.075, cx: 900, cy: 0, rot: 0, night: false, vectors: false, db: true, ldr: 2, char: 1, hist: [] };
   const DEF = { scale: 0.075, cx: 900, cy: 0, rot: 0 };
   let cv, ctx, W = 0, H = 0, dcb;
   const PAL = {
-    day: { bg: '#005d7a', twy: '#3b3b3b', ramp: '#3b3b3b', rwy: '#000000', bldg: '#5d5d5d', tgt: '#38d6ec', db: '#ffffff', vec: '#2a5cff' },
-    night: { bg: '#00243a', twy: '#2a2a2a', ramp: '#262626', rwy: '#000000', bldg: '#3c3c3c', tgt: '#30b8cc', db: '#c8c8c8', vec: '#2244cc' },
+    day: { bg: '#005d7a', twy: '#3b3b3b', ramp: '#3b3b3b', rwy: '#000000', bldg: '#5d5d5d', tgt: '#38d6ec', db: '#ffffff', dbg: '#2bdc2b', vec: '#2a5cff' },
+    night: { bg: '#00243a', twy: '#2a2a2a', ramp: '#262626', rwy: '#000000', bldg: '#3c3c3c', tgt: '#30b8cc', db: '#c8c8c8', dbg: '#22b022', vec: '#2244cc' },
   };
   const pal = () => S.night ? PAL.night : PAL.day;
   const R = th => { const r = U.rad(S.rot); return [Math.cos(r), Math.sin(r)]; };
@@ -124,27 +124,39 @@ const SAID = (() => {
       if (!visible(ac)) continue;
       const [x, y] = toScr(ac.x, ac.y);
       if (x < -50 || y < -50 || x > W + 50 || y > H + 50) continue;
-      if (S.vectors && ac.gs > 3) { const v = ac.gs * U.KT * 20, [vx, vy] = toScr(ac.x + Math.sin(U.rad(ac.hdg)) * v, ac.y + Math.cos(U.rad(ac.hdg)) * v); ctx.strokeStyle = p.vec; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(vx, vy); ctx.stroke(); }
-      ctx.fillStyle = ac.air ? '#8fe8ff' : p.tgt; ctx.beginPath(); ctx.arc(x, y, ac.ti.cat === 'P' ? 5 : 7, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; if (UI.sel === ac) { ctx.strokeRect(x - 10, y - 10, 20, 20); }
+      if (S.vectors && ac.gs > 3) { const v = ac.gs * U.KT * 20, [vx, vy] = toScr(ac.x + Math.sin(U.rad(ac.hdg)) * v, ac.y + Math.cos(U.rad(ac.hdg)) * v); ctx.strokeStyle = p.vec; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(vx, vy); ctx.stroke(); }
+      // aircraft icon: orange for heavies (CWT A-C), cyan for everything else
+      const heavy = 'ABC'.includes(ac.ti.cwt);
+      const sz = heavy ? 11 : ac.ti.cat === 'P' ? 6 : 8.5;
+      drawPlane(x, y, ac.hdg - S.rot, sz, heavy ? '#ff8f1f' : ac.kind === 'amb' ? '#7fb6c4' : '#3fd6ee');
+      if (UI.sel === ac) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.strokeRect(x - sz - 3, y - sz - 3, sz * 2 + 6, sz * 2 + 6); }
       if (!S.db) continue;
-      const L = 12 + S.ldr * 8;
-      let ex = x - L * 0.2, ey = y - L;
+      const L = 14 + S.ldr * 8;
+      let ex = x + L * 0.75, ey = y - L * 0.75;
       if (ac.adb) { ex = x + ac.adb.dx; ey = y + ac.adb.dy; }
-      { const bx = U.clamp(x, ex - 6, ex + 100), by = U.clamp(y, ey - 26, ey); const L2 = Math.hypot(bx - x, by - y);
-        if (L2 > 9) { ctx.strokeStyle = p.db; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (bx - x) / L2 * 7, y + (by - y) / L2 * 7); ctx.lineTo(bx, by); ctx.stroke(); } }
-      const calling = ac.awaiting != null && ac.onFreq;
       const lh = Math.round(14 * (0.85 + S.char * 0.15));
-      ctx.font = font(13);
-      const l1 = `${ac.onFreq ? '●' : ''}${ac.cs}${ac.ga ? '*' : ''}`;
-      const cat = ac.phase === 'push' ? 'P/B' : ac.kind === 'amb' ? 'UNK' : ac.air ? (ac.nav.mode === 'final' ? 'A' : 'D') : (ac.phase === 'taxi' && ac.taxiFor === 'in') || ['rollout', 'exit', 'clear'].includes(ac.phase) ? 'A' : 'D';
-      const rw = ac.air && ac.nav.mode === 'final' ? PH.rwyT(ac.nav.rwy) : ac.depRwy ? PH.rwyT(ac.depRwy) : ac.landRwy ? PH.rwyT(ac.landRwy) : '';
-      const l2 = `${cat}/${rw.padEnd(3)} ${ac.type}${ac.air ? ' ' + U.pad(Math.round(ac.alt / 100), 3) : ''}`;
-      ctx.fillStyle = calling && blink ? '#ffff70' : (ac.ca ? '#ff4040' : p.db);
-      ctx.fillText(l1, ex - 6, ey - lh);
-      ctx.fillStyle = p.db; ctx.fillText(l2, ex - 6, ey);
+      { const bx = U.clamp(x, ex - 2, ex + 90), by = U.clamp(y, ey - lh * 2 + 4, ey + 2); const L2 = Math.hypot(bx - x, by - y);
+        if (L2 > sz + 2) { ctx.strokeStyle = p.dbg; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (bx - x) / L2 * (sz + 1), y + (by - y) / L2 * (sz + 1)); ctx.lineTo(bx, by); ctx.stroke(); } }
+      const calling = ac.awaiting != null && ac.onFreq;
+      ctx.font = font(14);
+      const z = t => t.replace(/0/g, 'Ø');
+      const where = ac.phase === 'push' ? 'P/B' : ac.kind === 'amb' ? '' : (ac.dest === 'KTPA' ? 'TPA' : (ac.dest || '').replace(/^K/, ''));
+      const l1 = z(ac.cs);
+      const l2 = z(`${ac.type} ${where}`) + (ac.air ? ' ' + z(U.pad(Math.round(ac.alt / 100), 3)) : '');
+      ctx.fillStyle = calling && blink ? '#ffff70' : (ac.ca ? '#ff4040' : p.dbg);
+      ctx.fillText(l1, ex, ey - lh);
+      ctx.fillStyle = p.dbg; ctx.fillText(l2, ex, ey);
+      ex += 2;
       ac._sdb = [ex - 8, ey - lh * 2, ex + 110, ey + 4, ex - x, ey - y];
     }
+  }
+  function drawPlane(x, y, hdg, sz, col) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(U.rad(hdg)); ctx.scale(sz / 10, sz / 10);
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(0, -10); ctx.lineTo(1.6, -6); ctx.lineTo(1.6, -2.5); ctx.lineTo(10, 1.5); ctx.lineTo(10, 3.4); ctx.lineTo(1.6, 1.2);
+    ctx.lineTo(1.3, 6.5); ctx.lineTo(4.2, 8.6); ctx.lineTo(4.2, 10); ctx.lineTo(0, 9); ctx.lineTo(-4.2, 10); ctx.lineTo(-4.2, 8.6); ctx.lineTo(-1.3, 6.5);
+    ctx.lineTo(-1.6, 1.2); ctx.lineTo(-10, 3.4); ctx.lineTo(-10, 1.5); ctx.lineTo(-1.6, -2.5); ctx.lineTo(-1.6, -6); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
   function drawHeader() {
     const z = SIM.zulu();

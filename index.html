@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPA Tower Sim</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ================= LOADING / MENU ================= -->
+<div id="loader">
+  <section class="screen" id="scr-title">
+    <div class="radar-bg"><div class="sweep"></div></div>
+    <div class="title-box">
+      <div class="kicker">VATUSA · MIAMI ARTCC · D12</div>
+      <h1>TOWER<span>//</span>SIM</h1>
+      <p class="sub">A CRC-style local control simulator. Clear them to land, clear them for takeoff, and work the VFRs.</p>
+      <button class="big" id="btn-play">PLAY</button>
+      <p class="fine">Built on FAA JO 7110.65 phraseology and the ZMA D12 Tampa ATCT SOP. For simulation use only; not for real-world navigation or ATC.</p>
+    </div>
+  </section>
+
+  <section class="screen hidden" id="scr-airport">
+    <div class="panel">
+      <div class="phead"><button class="back" data-back="scr-title">‹ Back</button><h2>Select facility</h2></div>
+      <div class="apts">
+        <div class="apt-card" data-apt="KTPA">
+          <div class="apt-id">KTPA</div>
+          <div class="apt-name">Tampa International</div>
+          <div class="apt-meta">D12 Tampa ATCT · Class B · Runways 1L/19R, 1R/19L, 10/28</div>
+          <div class="apt-go">Select ›</div>
+        </div>
+        <div class="apt-card soon"><div class="apt-id">KMCO</div><div class="apt-name">Orlando International</div><div class="apt-meta">Coming later</div></div>
+        <div class="apt-card soon"><div class="apt-id">KMIA</div><div class="apt-name">Miami International</div><div class="apt-meta">Coming later</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen hidden" id="scr-session">
+    <div class="panel">
+      <div class="phead"><button class="back" data-back="scr-airport">‹ Back</button><h2>KTPA · Session</h2></div>
+      <div class="form">
+        <div class="row"><span>Position</span><div class="pos">S2 · <b>TPA_TWR</b> · LC1 119.500 (LC2 combined)</div></div>
+        <div class="row"><span>Runway flow</span><div class="seg" data-key="flow"><button data-v="N">NORTH · land 1L / depart 1R</button><button data-v="S">SOUTH · land 19L / depart 19R</button></div></div>
+        <div class="row"><span>Traffic</span><div class="seg" data-key="density"><button data-v="light">Light</button><button data-v="normal">Moderate</button><button data-v="heavy">Push</button></div></div>
+        <div class="row"><span>VFR traffic</span><div class="seg" data-key="vfr"><button data-v="true">On</button><button data-v="false">Off</button></div></div>
+        <div class="row"><span>Runway 10/28</span><div class="seg" data-key="r1028"><button data-v="false">Inactive (to GC)</button><button data-v="true">Active</button></div></div>
+        <div class="row"><span>Pilot voices</span><div class="seg" data-key="voice"><button data-v="true">TTS on</button><button data-v="false">Text only</button></div></div>
+      </div>
+      <button class="big" id="btn-connect">CONNECT</button>
+    </div>
+  </section>
+
+  <section class="screen hidden" id="scr-connect">
+    <div class="panel term"><div id="connect-log"></div></div>
+  </section>
+</div>
+
+<!-- ================= CRC WINDOW ================= -->
+<div id="app" class="hidden">
+  <div class="titlebar">
+    <span class="ham">≡</span><span class="crc">CRC : 1</span>
+    <span class="sep"></span>
+    <span id="atis"></span>
+    <span class="grow"></span>
+    <span id="stats"></span>
+    <span id="score">SCORE 0</span>
+    <span id="clock"></span>
+    <button id="btn-pause">❚❚ PAUSE</button>
+    <button class="rate on" data-r="1">1×</button><button class="rate" data-r="2">2×</button><button class="rate" data-r="4">4×</button>
+    <button id="btn-voice" class="on" title="Pilot voices">🔊</button>
+    <button id="btn-help">? CMDS</button>
+    <button id="btn-end" title="Close position">⏻</button>
+  </div>
+  <div class="tabs">
+    <div class="tab on" data-view="stars">STARS : TPA-1T</div>
+    <div class="tab" data-view="said">SAID (Saab) : TPA <span class="tx">×</span></div>
+    <div class="tab" data-view="split">SPLIT</div>
+  </div>
+  <div id="views" class="views stars">
+    <div class="pane" id="stars-pane"><div class="sdcb" id="stars-dcb"></div><canvas id="stars-canvas"></canvas></div>
+    <div class="pane" id="said-pane"><div class="adcb" id="said-dcb"></div><canvas id="said-canvas"></canvas></div>
+  </div>
+  <div class="bottom">
+    <div class="comms">
+      <div id="log"></div>
+      <div class="cmdline"><span class="prompt">TPA_TWR&gt;</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL8890 CTL   ·   890 CTO   ·   click a target then type   ·   ? for commands"><span id="cmderr"></span></div>
+    </div>
+    <div class="side">
+      <div class="box"><div class="bh">CALLS PENDING</div><div id="pending"></div></div>
+      <div class="box"><div class="bh">COORDINATION (GC)</div><div id="coord"></div></div>
+    </div>
+    <div id="fpe"></div>
+  </div>
+  <div id="help" class="hidden">
+    <div class="help-in">
+      <div class="phead"><h2>Command reference</h2><button class="back" id="help-close">Close ✕</button></div>
+      <p>Commands combine into one transmission: <code>SWA2857 H340 CTO</code> → "Southwest Twenty-Eight Fifty-Seven, fly heading three four zero, wind…, runway one right, cleared for takeoff." Type the command and then click a target to send it to that target.</p>
+      <table id="help-table"></table>
+      <p class="fine">Scoring: +10 per arrival handed to Ground and per departure transferred on its heading, +5 per VFR, +2 per touch-and-go. Deductions for no landing clearance (−25), runway incursions or loss of runway separation (−50), wake turbulence (−20), late frequency changes, slow responses and unanswered GC coordination.</p>
+    </div>
+  </div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/commands.js"></script>
+<script src="js/stars.js"></script>
+<script src="js/said.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+# TOWER//SIM — KTPA Local Control
+
+A browser tower-controller game styled after VATSIM's **CRC** client and played like **vice**. You sign on as **TPA_TWR** (position S2, LC1 119.500) at Tampa International. From there you clear IFR arrivals to land, release departures, sequence VFR traffic, and approve Ground Control's runway crossings.
+
+It runs as static HTML/JS with no build step and no dependencies, so it can be hosted on GitHub Pages as-is.
+
+## Run it
+
+* **Locally:** open `index.html` in Chrome or Edge, or serve the folder with any static server.
+* **GitHub Pages:** push this folder to a repository, then go to *Settings → Pages → Deploy from branch → `main` / root*.
+
+## What's inside
+
+| | |
+|---|---|
+| **Loading flow** | Title → choose facility (KTPA) → session setup (flow, traffic, VFR, RWY 10/28, voices) → CRC "connecting" sequence → position relief briefing |
+| **STARS : TPA-1T** | TDW scope with a DCB (RANGE, PLACE CNTR, RR, MAPS 1–6, BRITE, LDR DIR/LDR, CHAR SIZE, PREF icons, SSA FILTER). It has range rings, a compass rose, the video maps (NORTH_H, SOUTH_H, SAT, FINAL_1, EMERGCY, CLASBC1), full and limited data blocks, history trails, and the SSA, TPA TOWER, FLIGHT PLAN, VFR, LA/CA/MCI and CRDA lists |
+| **SAID (Saab) : TPA** | Surface display traced from the real SAID layout, with a Saab-style DCB (RANGE, MAP RPOS, UNDO, ROTATE, DEFAULT, DAY/NITE, VECTOR, DB ON/OFF, LDR LNG, CHAR SIZE). It shows runway occupancy and surface plus short-final targets with data blocks |
+| **Split view** | Both scopes side by side |
+| **Comms** | A text log of every transmission, optional pilot text-to-speech, a pending-calls list, a GC coordination panel with APPROVE, and a CRC-style flight plan editor |
+
+## Procedures used (ZMA D12 Tampa ATCT SOP, TPA 7110.65E/3)
+
+* **North ops:** land 1L (jets; props may land 1R), depart 1R. **South ops:** land 19L, jets depart 19R (noise abatement, SOP 2-5A).
+* **Departure headings and altitudes (Table 3-1):** jets H005 / H205 (19R) / H215 (19L) at 6,000. Props H340/H025 at 3,000 or H310/H060 at 1,600. RWY 28: H270 / H310. RWY 10: H090 / H060.
+* **Frequencies:** LC1 119.5, LC2 119.05, GC 121.7, CD 133.6, Final 118.5, P 125.3, L 120.475, D 118.8, B 135.5, G 134.25.
+* **LUAW:** traffic advisory for the closest inbound inside 6 NM to the same runway (SOP 3-4A).
+* **Go-arounds:** runway heading, maintain 2,000, then coordinate with and transfer to Approach (SOP 3-7).
+* **Runway crossings:** GC asks "Cross runway 1R at J with a FedEx 757" and closes the loop with "crossing complete" (SOP 2-3).
+* **Bridge transitions** over 10/28 at 2,500 eastbound and 3,500 westbound are shown as P/L-owned traffic.
+
+## Command reference (press **F1** or type `?` in game)
+
+Type a callsign (or a unique suffix), then one or more commands: `SWA2857 H340 CTO`, `890 CTL`, `34X ERD 1R`. You can also type the command first and then click the target.
+
+`CTL` `TG` `OPT` `LA` · `CTO` `LUAW` `HS` · `GA` · `H###` `L###` `R###` `RH` · `A##` `C##` `D##` · `FC` · `ELD` `ERD` `ELB` `ERB` `SI` · `LCT` `RCT` `EXT` `B` `360L` `360R` · `TFC <acid>` `FOL <acid>` · `CONT` `ROG` · `XR` · `SQ####` `ID` · `X` · `P`, `RATE n`
+
+Pilots read back in 7110.65 phraseology, including group-form flight numbers ("Delta Eighty-Eight Ninety") and "niner".
+
+## Scoring
+
+**Points earned:**
+* +10 for each arrival handed off to Ground.
+* +10 for each departure transferred while established on its heading.
+* +5 for each VFR arrival, +2 for each touch-and-go.
+
+**Points lost:**
+* Landing without a clearance: −25.
+* Runway incursion or loss of runway separation: −50.
+* Airborne loss of separation: −50.
+* Departing inside 2 minutes behind a heavy or B757 (wake turbulence): −20.
+* Smaller deductions for late frequency changes, slow responses, and unanswered crossing requests.
+
+---
+For simulation and entertainment only. It is not affiliated with VATSIM, VATUSA, ZMA, the FAA, CRC, vice, or Saab.

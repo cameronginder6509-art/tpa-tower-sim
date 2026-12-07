@@ -2,7 +2,7 @@
 
 **Play it:** https://cameronginder6509-art.github.io/tpa-tower-sim/
 
-A browser game for working tower positions the way you would on the VATSIM network, styled after the **CRC** client and played like **vice**. You sign on to a tower position, then clear IFR arrivals to land, release departures, sequence VFR traffic and coordinate with Ground. You can do all of it by keyboard or by voice.
+A browser game for working tower positions the way you would on the VATSIM network, styled after the **CRC** client. You sign on to a tower position, then clear IFR arrivals to land, release departures, sequence VFR traffic and coordinate with Ground. You can do all of it by keyboard or by voice.
 
 The sim is built to hold **many airports**. Each one is a single data file with its runways, taxiways, frequencies, departure procedures, airlines and SOP rules, and the shared engine handles the aircraft, pilots, phraseology, displays, weather and voice.
 
@@ -27,7 +27,7 @@ js/core.js              math + FAA JO 7110.65 phraseology (numbers, runways, alt
 js/airports/index.js    airport registry (drives the facility-select screen)
 js/airports/ktpa.js     Tampa: runways, taxiways, exits, holds, frequencies, airlines, video maps
 js/sim.js               aircraft performance, pilots, radio, spawning, separation rules, scoring
-js/commands.js          command entry (vice-style) -> phraseology + readbacks
+js/commands.js          command entry -> phraseology + readbacks
 js/voice.js             push-to-talk speech recognition, spoken-phraseology parser, pilot TTS
 js/wx.js                live METAR + radar (WX1-6)
 js/stars.js / said.js   STARS TDW scope and SAID (Saab) surface display
@@ -93,4 +93,4 @@ Pilots read back in 7110.65 phraseology, including group-form flight numbers ("D
 * Smaller deductions for late frequency changes, slow responses, and unanswered crossing requests.
 
 ---
-For simulation and entertainment only. It is not affiliated with VATSIM, VATUSA, any ARTCC, the FAA, CRC, vice, or Saab.
+For simulation and entertainment only. It is not affiliated with VATSIM, VATUSA, any ARTCC, the FAA, CRC, or Saab.

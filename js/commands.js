@@ -1,5 +1,5 @@
 'use strict';
-/* ===== Controller command entry (vice-style) -> JO 7110.65 phraseology ===== */
+/* ===== Controller command entry -> JO 7110.65 phraseology ===== */
 const CMD = (() => {
   const RWY_RE = /^(0?1[LR]|19[LR]|10|28)$/;
   const err = code => { throw new Error(code); };

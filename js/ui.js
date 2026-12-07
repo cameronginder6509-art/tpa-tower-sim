@@ -222,7 +222,7 @@ const UI = (() => {
   function toggleHelp() { $('#help').classList.toggle('hidden'); }
   function togglePause() { SIM.paused = !SIM.paused; $('#btn-pause').textContent = SIM.paused ? '▶ RESUME' : '❚❚ PAUSE'; $('#btn-pause').classList.toggle('on', SIM.paused); if (SIM.paused && window.speechSynthesis) speechSynthesis.cancel(); }
   function setRate(r) { SIM.rate = [1, 2, 4].includes(r) ? r : 1; document.querySelectorAll('.rate').forEach(b => b.classList.toggle('on', +b.dataset.r === SIM.rate)); }
-  /* skip ahead (like vice's advance) — quiet fast-forward */
+  /* skip ahead — quiet fast-forward */
   function skip(sec) {
     if (window.speechSynthesis) speechSynthesis.cancel();
     const n = Math.round(sec / 0.1);

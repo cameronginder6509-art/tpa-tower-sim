@@ -37,13 +37,25 @@ const SAID = (() => {
     cv = canvas; ctx = cv.getContext('2d'); dcb = dcbEl; buildDcb();
     cv.addEventListener('wheel', e => { e.preventDefault(); S.hist.push({ ...S }); const f = e.deltaY > 0 ? 1 / 1.15 : 1.15; const [wx, wy] = fromScr(e.offsetX, e.offsetY); S.scale = U.clamp(S.scale * f, 0.01, 0.6); const [nx, ny] = fromScr(e.offsetX, e.offsetY); S.cx += wx - nx; S.cy += wy - ny; buildDcb(); }, { passive: false });
     let drag = null;
-    cv.addEventListener('mousedown', e => { drag = { x: e.offsetX, y: e.offsetY, cx: S.cx, cy: S.cy, moved: false }; });
+    let dbDrag = null;
+    cv.addEventListener('mousedown', e => {
+      if (e.button > 2) return;
+      const hit = SIM.acs.find(a => a._sdb && e.offsetX >= a._sdb[0] && e.offsetX <= a._sdb[2] && e.offsetY >= a._sdb[1] && e.offsetY <= a._sdb[3]);
+      if (hit && !e.altKey) { dbDrag = { ac: hit, x: e.offsetX, y: e.offsetY, ox: hit._sdb[4], oy: hit._sdb[5], moved: false }; return; }
+      drag = { x: e.offsetX, y: e.offsetY, cx: S.cx, cy: S.cy, moved: false };
+    });
+    window.addEventListener('mousemove', e => {
+      if (!dbDrag) return; const r = cv.getBoundingClientRect(); const dx = e.clientX - r.left - dbDrag.x, dy = e.clientY - r.top - dbDrag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) dbDrag.moved = true;
+      if (dbDrag.moved) dbDrag.ac.adb = { dx: dbDrag.ox + dx, dy: dbDrag.oy + dy };
+    });
+    window.addEventListener('mouseup', e => { if (!dbDrag) return; const d = dbDrag; dbDrag = null; if (!d.moved) UI.slew(d.ac, e); });
     window.addEventListener('mousemove', e => {
       if (!drag) return; const r = cv.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top;
       if (Math.abs(sx - drag.x) + Math.abs(sy - drag.y) > 4) drag.moved = true;
       if (drag.moved) { S.cx = drag.cx; S.cy = drag.cy; const [ax, ay] = fromScr(drag.x, drag.y), [bx, by] = fromScr(sx, sy); S.cx = drag.cx - (bx - ax); S.cy = drag.cy - (by - ay); }
     });
-    window.addEventListener('mouseup', () => { if (!drag) return; const d = drag; drag = null; if (!d.moved) UI.slew(pick(d.x, d.y)); });
+    window.addEventListener('mouseup', e => { if (!drag) return; const d = drag; drag = null; if (!d.moved) UI.slew(pick(d.x, d.y), e); });
     cv.addEventListener('contextmenu', e => e.preventDefault());
   }
   const visible = ac => !ac.air || (ac.alt < D.ELEV + 1600 && SIM.distNm(ac) < 4.5);
@@ -89,7 +101,13 @@ const SAID = (() => {
     const hc = P(...HUB.c); for (const a of HUB.airsides) seg(hc, P(...a), 70, p.bldg, 'butt');
     for (const a of HUB.airsides) { const q = P(...a); const [x, y] = toScr(q.x, q.y); ctx.fillStyle = p.bldg; ctx.beginPath(); ctx.arc(x, y, 230 * S.scale, 0, 7); ctx.fill(); }
     { const [x, y] = toScr(hc.x, hc.y); ctx.fillStyle = p.bldg; ctx.beginPath(); ctx.arc(x, y, 150 * S.scale, 0, 7); ctx.fill(); }
-    for (const s in D.STRIPS) { const r = D.RWY[D.STRIPS[s][0]]; seg(r.thr, r.end, 150, p.rwy, 'butt'); }
+    for (const s in D.STRIPS) {
+      const r = D.RWY[D.STRIPS[s][0]];
+      const ext = k => ({ x: r.thr.x + r.dir.x * k, y: r.thr.y + r.dir.y * k }), ext2 = k => ({ x: r.end.x + r.dir.x * k, y: r.end.y + r.dir.y * k });
+      seg(ext(-380), ext(0), 210, p.ramp, 'butt'); seg(ext2(0), ext2(380), 210, p.ramp, 'butt');   // blast pads
+      seg(r.thr, r.end, 150, p.rwy, 'butt');
+      seg(ext(-300), ext(-40), 150, p.rwy, 'butt'); seg(ext2(40), ext2(300), 150, p.rwy, 'butt');   // displaced / overrun blocks
+    }
     // runway status: highlight occupied runways subtly, labels at ends
     ctx.font = font(11); ctx.fillStyle = '#9fb7c0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const id in D.RWY) { const r = D.RWY[id]; const q = { x: r.thr.x - r.dir.x * 420, y: r.thr.y - r.dir.y * 420 }; const [x, y] = toScr(q.x, q.y); ctx.fillText(PH.rwyT(id), x, y); }
@@ -110,19 +128,22 @@ const SAID = (() => {
       ctx.fillStyle = ac.air ? '#8fe8ff' : p.tgt; ctx.beginPath(); ctx.arc(x, y, ac.ti.cat === 'P' ? 5 : 7, 0, 7); ctx.fill();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; if (UI.sel === ac) { ctx.strokeRect(x - 10, y - 10, 20, 20); }
       if (!S.db) continue;
-      const L = 12 + S.ldr * 8, ex = x - L * 0.2, ey = y - L;
-      ctx.strokeStyle = p.db; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(ex, ey); ctx.stroke();
+      const L = 12 + S.ldr * 8;
+      let ex = x - L * 0.2, ey = y - L;
+      if (ac.adb) { ex = x + ac.adb.dx; ey = y + ac.adb.dy; }
+      { const bx = U.clamp(x, ex - 6, ex + 100), by = U.clamp(y, ey - 26, ey); const L2 = Math.hypot(bx - x, by - y);
+        if (L2 > 9) { ctx.strokeStyle = p.db; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (bx - x) / L2 * 7, y + (by - y) / L2 * 7); ctx.lineTo(bx, by); ctx.stroke(); } }
       const calling = ac.awaiting != null && ac.onFreq;
       const lh = Math.round(14 * (0.85 + S.char * 0.15));
       ctx.font = font(13);
       const l1 = `${ac.onFreq ? '●' : ''}${ac.cs}${ac.ga ? '*' : ''}`;
-      const cat = ac.kind === 'amb' ? 'UNK' : ac.air ? (ac.nav.mode === 'final' ? 'A' : 'D') : (ac.phase === 'taxi' && ac.taxiFor === 'in') || ['rollout', 'exit', 'clear'].includes(ac.phase) ? 'A' : 'D';
+      const cat = ac.phase === 'push' ? 'P/B' : ac.kind === 'amb' ? 'UNK' : ac.air ? (ac.nav.mode === 'final' ? 'A' : 'D') : (ac.phase === 'taxi' && ac.taxiFor === 'in') || ['rollout', 'exit', 'clear'].includes(ac.phase) ? 'A' : 'D';
       const rw = ac.air && ac.nav.mode === 'final' ? PH.rwyT(ac.nav.rwy) : ac.depRwy ? PH.rwyT(ac.depRwy) : ac.landRwy ? PH.rwyT(ac.landRwy) : '';
       const l2 = `${cat}/${rw.padEnd(3)} ${ac.type}${ac.air ? ' ' + U.pad(Math.round(ac.alt / 100), 3) : ''}`;
       ctx.fillStyle = calling && blink ? '#ffff70' : (ac.ca ? '#ff4040' : p.db);
       ctx.fillText(l1, ex - 6, ey - lh);
       ctx.fillStyle = p.db; ctx.fillText(l2, ex - 6, ey);
-      ac._sdb = [ex - 8, ey - lh * 2, ex + 110, ey + 4];
+      ac._sdb = [ex - 8, ey - lh * 2, ex + 110, ey + 4, ex - x, ey - y];
     }
   }
   function drawHeader() {

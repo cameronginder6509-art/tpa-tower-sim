@@ -242,6 +242,31 @@ const CMD = (() => {
     if (!item) err('NO REQ');
     c.coordOnly = true; c.acts.push(() => SIM.approveCrossing(item));
   };
+  /* "Contact me": coordinate with Final or Ground to have the aircraft switch to tower now */
+  H.CM = (ac, arg, c) => {
+    if (ac.onFreq) err('ON FREQ');
+    const arrPre = ac.air && ac.nav.mode === 'final' && ac.kind === 'arr';
+    const gnd = !ac.air && ['taxi', 'push', 'hold', 'clear'].includes(ac.phase);
+    const vfrPre = ac.phase === 'vfrin';
+    if (!arrPre && !gnd && !vfrPre) err('ILL TRK');
+    c.coordOnly = true;
+    c.acts.push(() => {
+      const who = ac.air ? (ac.kind === 'arr' ? 'Final (F)' : 'Approach') : 'GC';
+      SIM.log('atc', `LC → ${who}: Have ${ac.cs} contact me, ${D.FREQ.LC1}.`, ac);
+      ac.f.checked = true; ac.f.called = true;
+      let msg;
+      const cs = SIM.csPhr(ac, false);
+      if (arrPre) msg = SIM.msgArrCheckin(ac, -SIM.along(ac, ac.nav.rwy) / U.NM);
+      else if (vfrPre) msg = SIM.msgVfrIn(ac);
+      else if (ac.phase === 'hold') msg = SIM.msgReady(ac);
+      else if (ac.taxiFor === 'dep') msg = PH.join([PH.P('Tampa Tower'), cs, PH.P(`taxiing to runway ${PH.rwyT(ac.depRwy)}`, `taxiing to runway ${PH.rwySp(ac.depRwy)}`)]);
+      else msg = PH.join([PH.P('Tampa Tower'), cs, PH.P('on frequency')]);
+      if (ac.phase === 'hold') ac.holdT = SIM.t;
+      else if (ac.taxiFor === 'dep') ac.f.called = false;          // will still call ready at the runway
+      SIM.pilotSay(ac, msg, U.rand(4, 9), { force: true, awaiting: true, then: () => { ac.onFreq = true; } });
+      ac.onFreqPending = true;
+    });
+  };
   H.X = (ac, arg, c) => { c.coordOnly = true; c.acts.push(() => { ac.dead = true; SIM.coord = SIM.coord.filter(x => x.ac !== ac); }); };
   H.squawk = (ac, tok, c) => { needFreq(ac); const s = tok.slice(2); c.say.push(P(`squawk ${s}`, `squawk ${PH.digits(s)}`)); c.rb.push(P(`squawk ${s}`, `squawk ${PH.digits(s)}`)); c.acts.push(() => { ac.sq = s; }); };
   H.ID = (ac, arg, c) => { needFreq(ac); c.say.push(P('ident')); c.rb.push(P('ident')); c.acts.push(() => { ac.identT = SIM.t; }); };
@@ -311,6 +336,7 @@ const CMD = (() => {
     ['TFC <acid>', 'Traffic advisory: clock, miles, direction, altitude, type'],
     ['FOL <acid>', 'Number N, follow the <type> on N mile final'],
     ['CONT / ROG', 'Runway N, continue / roger'],
+    ['CM', 'Contact me: have Final / Ground switch an aircraft (on final, inbound VFR, taxiing) to your frequency now'],
     ['XR', 'Approve the Ground Control runway crossing for that aircraft (or click APPROVE)'],
     ['SQ#### / ID', 'Squawk / ident'],
     ['X', 'Delete aircraft'],

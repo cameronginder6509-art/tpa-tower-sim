@@ -19,6 +19,14 @@ It runs as static HTML/JS with no build step and no dependencies, so it can be h
 | **Split view** | Both scopes side by side |
 | **Comms** | A text log of every transmission, optional pilot text-to-speech, a pending-calls list, a GC coordination panel with APPROVE, and a CRC-style flight plan editor |
 
+## Voice, audio and weather
+
+* **Voice control:** hold push-to-talk (default Left Ctrl; you can rebind it to any key or mouse button 4/5 under 🎧) and speak normal phraseology, e.g. "Southwest twenty-eight fifty-seven, fly heading three four zero, runway one right, cleared for takeoff." It uses the browser's built-in speech recognition, so it needs Chrome or Edge over https (GitHub Pages) or localhost, not file://. Pilots answer "say again" when they can't make out the call.
+* **Audio settings:** microphone choice with a level meter, output device for radio clicks, volume, and pilot voices on or off. Pilot text-to-speech always plays on the system default output (a browser limitation).
+* **One transmission at a time:** pilots wait for the frequency, including spoken audio and your PTT, to be clear before they talk.
+* **Live weather:** the KTPA METAR comes from the Iowa Environmental Mesonet and drives the wind, altimeter, ATIS and AUTO runway flow. WX1–WX6 come from live RainViewer composite radar mapped to STARS precipitation levels (an approximation of NWS VIP levels).
+* **Controls:** Alt+click a target for its flight plan, drag data blocks to move them, CM ("contact me") brings an aircraft on final or taxiing over to your frequency, and ⏭ skips time ahead.
+
 ## Procedures used (ZMA D12 Tampa ATCT SOP, TPA 7110.65E/3)
 
 * **North ops:** land 1L (jets; props may land 1R), depart 1R. **South ops:** land 19L, jets depart 19R (noise abatement, SOP 2-5A).

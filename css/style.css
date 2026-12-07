@@ -116,3 +116,25 @@ h1 span { color: var(--acc); }
 
 @media (max-width: 1100px) { .bottom { grid-template-columns: 1fr 260px; } #fpe { display: none; } #stats { display: none; } }
 @media (max-width: 700px) { #app { grid-template-rows: 26px 24px 1fr 190px; } .bottom { grid-template-columns: 1fr; } .side { display: none; } }
+
+/* ---------- v2 additions ---------- */
+.pos-list { display: grid; gap: 6px; font: 14px Consolas, monospace; }
+.pos-row { display: grid; grid-template-columns: 120px 80px 1fr 130px; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #2a6a45; border-radius: 4px; background: #0c1a12; cursor: pointer; }
+.pos-row:hover:not(.locked) { border-color: var(--acc); }
+.pos-row.locked { opacity: .38; cursor: default; border-color: #333; }
+.pos-row .cs { color: var(--acc); font-weight: 700; } .pos-row .fq { color: #cfe; } .pos-row .st { text-align: right; color: var(--mut); } .pos-row .st.go { color: var(--acc); font-weight: 700; }
+.metar { font: 13px Consolas, monospace; color: #cfe; background: #000; border: 1px solid #234; padding: 6px 8px; border-radius: 3px; }
+.cbar { height: 4px; background: #0d2418; margin-top: 14px; border-radius: 2px; overflow: hidden; } #connect-bar { height: 100%; width: 0; background: var(--acc); transition: width .25s; }
+.skipbtn { position: absolute; right: 16px; bottom: 14px; }
+.term { max-height: 70vh; overflow: auto; position: relative; padding-bottom: 54px; }
+.ptt { font: 12px Consolas, monospace; padding: 1px 8px; border: 1px solid #333; border-radius: 3px; color: #888; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.ptt b { color: #ccc; } .ptt.tx { background: #5a0d0d; border-color: #ff4d4d; color: #fff; } .ptt.tx b { color: #ffd0d0; } .ptt.err { color: var(--yel); border-color: #6c6420; }
+.titlebar .skip { color: #bfe7cc; }
+.l.voice .who, .l.voice .tx { color: #b18cff; }
+#audio { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+#audio select { background: #0c0c0c; color: #ddd; border: 1px solid #333; padding: 5px; max-width: 360px; font-size: 13px; }
+#audio label { font-size: 13px; color: #ccc; } #audio input[type=range] { width: 220px; }
+.meter { width: 240px; height: 6px; background: #111; border: 1px solid #333; margin-top: 6px; } #au-level { height: 100%; width: 0; background: var(--acc); }
+#fpwin { position: fixed; z-index: 15; width: 470px; background: #1b1b1b; border: 1px solid #4a4a4a; box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 12px "Segoe UI", sans-serif; padding: 6px 8px; }
+#fpwin .fpe-h { cursor: move; background: #2a2a2a; margin: -6px -8px 6px; padding: 4px 8px; }
+.hidden { display: none !important; }

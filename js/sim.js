@@ -23,18 +23,34 @@ SIM.init = cfg => {
   SIM.stats = { arr: 0, dep: 0, vfr: 0, tg: 0, viol: 0, ga: 0 };
   SIM.zulu0 = Date.now();
   SIM.R = RATES[cfg.density] || RATES.normal;
+  const rw = cfg.realWx;
+  if (rw) {
+    // real METAR: wind is true in the METAR, tower issues magnetic
+    const mag = rw.dir == null ? null : Math.round(D.toMag(rw.dir) / 10) * 10 || 360;
+    SIM.wx = { dir: mag ?? 360, spd: rw.spd, gust: rw.gust, vrb: rw.dir == null, altim: rw.altim, temp: rw.temp, dew: rw.dew, raw: rw.raw, real: true,
+      atis: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[new Date().getUTCHours() % 26] };
+  } else {
+    const dir = cfg.flow === 'S' ? U.randi(160, 220) : U.randi(330, 400) % 360;
+    SIM.wx = { dir: Math.round(dir / 10) * 10 || 360, spd: U.randi(4, 13), altim: (29.95 + Math.random() * 0.15).toFixed(2), atis: U.pick('ABCDEFGHJKLMNPQRSTUVWXYZ'.split('')), temp: U.randi(18, 29) };
+    SIM.wx.dew = SIM.wx.temp - U.randi(3, 9);
+  }
+  if (cfg.flow === 'AUTO') cfg.flow = (SIM.wx.spd >= 5 && !SIM.wx.vrb && SIM.wx.dir > 100 && SIM.wx.dir < 280) ? 'S' : 'N';
   const north = cfg.flow === 'N';
-  const dir = north ? U.randi(330, 400) % 360 : U.randi(160, 220);
-  SIM.wx = { dir: Math.round(dir / 10) * 10 || 360, spd: U.randi(4, 13), altim: (29.95 + Math.random() * 0.15).toFixed(2), atis: U.pick('ABCDEFGHJKLMNPQRSTUVWXYZ'.split('')), temp: U.randi(18, 29) };
-  SIM.wx.dew = SIM.wx.temp - U.randi(3, 9);
   SIM.ops = north ? { arr: '01L', arrT: '01R', dep: '01R', depT: '01R', vfr: '01R', name: 'NORTH' } : { arr: '19L', arrT: '19L', dep: '19R', depT: '19L', vfr: '19L', name: 'SOUTH' };
   SIM.seed();
 };
 SIM.metar = () => {
   const z = SIM.zulu(), w = SIM.wx;
+  if (w.raw) return w.raw.replace(/^METAR /, '');
   return `KTPA ${U.pad(z.getUTCDate(), 2)}${U.pad(z.getUTCHours(), 2)}53Z ${U.pad(w.dir, 3)}${U.pad(w.spd, 2)}KT 10SM FEW035 SCT250 ${w.temp}/${w.dew} A${w.altim.replace('.', '')}`;
 };
-SIM.windPhr = () => PH.wind(SIM.wx.dir + U.randi(-1, 1) * 10, Math.max(0, SIM.wx.spd + U.randi(-2, 2)));
+SIM.windPhr = () => {
+  const w = SIM.wx, s = Math.max(0, w.spd + U.randi(-2, 2));
+  if (w.vrb && s >= 3) return PH.P(`wind variable at ${s}`, `wind variable at ${PH.digits(String(s))}`);
+  const p = PH.wind(w.dir + U.randi(-1, 1) * 10, s);
+  if (w.gust && s >= 3) { const g = w.gust + U.randi(-2, 2); p.t += ` gust ${g}`; p.s += ` gust ${PH.digits(String(g))}`; }
+  return p;
+};
 SIM.stripActive = s => s !== '1028' || SIM.cfg.r1028;
 SIM.rwyInUse = strip => strip === '1R19L' ? (SIM.ops.name === 'NORTH' ? '01R' : '19L') : strip === '1L19R' ? (SIM.ops.name === 'NORTH' ? '01L' : '19R') : (SIM.wx.dir >= 180 && SIM.wx.dir < 360 ? '28' : '10');
 
@@ -103,20 +119,47 @@ SIM.arrivalInside = (strip, nm, except) => SIM.acs.find(o => o !== except && o.a
   SIM.along(o, o.nav.rwy) > -nm * U.NM && SIM.along(o, o.nav.rwy) < 0);
 
 /* ---------- spawning ---------- */
-SIM.arrSpacingOK = (rwy, distNm) => {
+/* CWT in-trail minima on final (JO 7110.126), simplified: leader -> follower, NM */
+SIM.cwtReq = (lead, fol) => {
+  const L = lead.cwt, F = fol.cwt;
+  if (L === 'A') return F <= 'B' ? 4 : F <= 'F' ? 6 : 8;
+  if (L === 'B' || L === 'C') return F <= 'C' ? 3 : F <= 'F' ? 5 : 6;
+  if (L === 'D') return F >= 'G' ? 4 : 3;
+  return 3;
+};
+SIM.arrSpacingOK = (rwy, distNm, ti) => {
   const strip = D.RWY[rwy].strip;
   for (const a of SIM.acs) {
     if (!a.air || a.nav.mode !== 'final' || D.RWY[a.nav.rwy].strip !== strip) continue;
     const ad = -SIM.along(a, a.nav.rwy) / U.NM;
-    const req = 'ABC'.includes(a.ti.cwt) ? 5.5 : 4.5;
-    if (ad > distNm - req) return false;
+    // Final (F) delivers at least the CWT minimum plus a buffer for compression
+    const req = SIM.cwtReq(a.ti, ti) + 2.5;
+    if (Math.abs(ad - distNm) < req) return false;
   }
   return true;
+};
+/* Approach (F) speed control before and after handoff: hold spacing to ~4 NM final */
+SIM.approachSpacing = ac => {
+  if (ac.kind !== 'arr' || ac.nav.mode !== 'final') return;
+  const al = SIM.along(ac, ac.nav.rwy);
+  if (al > -4 * U.NM) { ac.spdCap = null; return; }
+  const strip = D.RWY[ac.nav.rwy].strip;
+  let lead = null, best = Infinity;
+  for (const o of SIM.acs) {
+    if (o === ac || !o.air || o.nav.mode !== 'final' || D.RWY[o.nav.rwy].strip !== strip) continue;
+    const g = SIM.along(o, o.nav.rwy) - al;
+    if (g > 0 && g < best) { best = g; lead = o; }
+  }
+  if (!lead) { ac.spdCap = null; return; }
+  const gap = best / U.NM, req = SIM.cwtReq(lead.ti, ac.ti) + 1.0;
+  if (gap < req) ac.spdCap = Math.max(ac.ti.vapp + 5, Math.min(lead.gs - 10, 170));
+  else if (gap < req + 1) ac.spdCap = Math.max(ac.ti.vapp + 5, lead.gs);
+  else ac.spdCap = null;
 };
 SIM.spawnArrival = (distNm, opts = {}) => {
   const al = U.wpick(D.AIRLINES), type = U.pick(al.fleet), ti = D.TYPES[type];
   const rwy = ti.cat === 'J' ? SIM.ops.arr : SIM.ops.arrT;
-  if (!opts.force && !SIM.arrSpacingOK(rwy, distNm)) return null;
+  if (!opts.force && !SIM.arrSpacingOK(rwy, distNm, ti)) return null;
   const { cs, num } = SIM.mkCallsign(al), r = D.RWY[rwy], along = -distNm * U.NM;
   const orig = al.cargo ? al.dests[0] : (U.chance(0.7) ? U.pick(al.dests) : U.pick(D.ARR_ORIGINS));
   const ac = SIM.newAc({
@@ -153,8 +196,30 @@ SIM.spawnDeparture = (opts = {}) => {
     kind: 'dep', depRwy: rwy, depHdg: asg.hdg, depAlt: asg.alt, depSec: asg.sec, holdNode: SIM.bestHold(gate, rwy), gate, scratch: U.pad(asg.hdg, 3),
   });
   if (opts.atHold) SIM.placeAtHold(ac);
-  else { const n = D.NODES[gate]; ac.x = n.x; ac.y = n.y; ac.path = D.route(gate, ac.holdNode); ac.phase = 'taxi'; ac.taxiFor = 'dep'; }
+  else SIM.startPush(ac, gate);
   return ac;
+};
+/* Pushback from the gate, engine start, then taxi with Ground */
+SIM.startPush = (ac, gate) => {
+  const n = D.NODES[gate]; ac.path = D.route(gate, ac.holdNode); ac.taxiFor = 'dep';
+  const t = ac.path[0] || n, d = U.dist(n.x, n.y, t.x, t.y) || 1;
+  ac.x = n.x; ac.y = n.y; ac.hdg = U.brg(t.x, t.y, n.x, n.y);          // nose in to the gate
+  ac.pushTo = { x: n.x + (t.x - n.x) / d * Math.min(220, d * 0.7), y: n.y + (t.y - n.y) / d * Math.min(220, d * 0.7) };
+  ac.pushTurn = U.chance(0.5) ? 1 : -1; ac.pushHdg0 = ac.hdg;
+  ac.phase = 'push'; ac.pushT = SIM.t + U.rand(0, 25);
+};
+SIM.push = (ac, dt) => {
+  if (SIM.t < ac.pushT) { ac.gs = 0; return; }
+  if (ac.pushTo) {
+    const d = U.dist(ac.x, ac.y, ac.pushTo.x, ac.pushTo.y), step = 3 * U.KT * dt;
+    ac.gs = 3;
+    if (d <= step) { ac.x = ac.pushTo.x; ac.y = ac.pushTo.y; ac.pushTo = null; ac.startT = SIM.t + U.rand(25, 50); ac.gs = 0; return; }
+    ac.x += (ac.pushTo.x - ac.x) / d * step; ac.y += (ac.pushTo.y - ac.y) / d * step;
+    ac.hdg = U.n360(ac.hdg + ac.pushTurn * 90 * step / 220);            // tail swings as it pushes
+    return;
+  }
+  ac.gs = 0;
+  if (SIM.t >= ac.startT) ac.phase = 'taxi';                            // engines started, taxi
 };
 SIM.gaType = () => U.pick(['C172', 'C172', 'C172', 'PA28', 'PA28', 'SR22', 'C182', 'BE36', 'DA40', 'PA34']);
 SIM.vfrDepRwy = () => (SIM.cfg.r1028 && U.chance(0.45)) ? SIM.rwyInUse('1028') : SIM.ops.vfr;
@@ -233,14 +298,16 @@ SIM.pilotSay = (ac, phr, delay = 0, opt = {}) => { SIM.radio.push({ at: SIM.t + 
 SIM.atcSay = (ac, phr) => {
   SIM.log('atc', phr.t, ac);
   if (ac) { ac.awaiting = null; ac.f.repeated = false; ac.estab = true; ac.lastAtcT = SIM.t; }
-  SIM.radioBusy = Math.max(SIM.radioBusy, SIM.t + 0.4);
+  SIM.radioBusy = Math.max(SIM.radioBusy, SIM.t + 0.6 + phr.t.length * 0.03);
 };
 SIM.radioTick = () => {
   if (!SIM.radio.length) return;
-  // readbacks go first and are never blocked by other traffic on frequency
+  // one transmitter at a time: wait for the frequency (and any spoken audio / your PTT) to be clear
+  if (SIM.t < SIM.radioBusy) return;
+  if (typeof VOICE !== 'undefined' && VOICE.busy()) return;
+  // readbacks go first, then the oldest pending call
   let i = SIM.radio.findIndex(m => m.opt.rb && m.at <= SIM.t);
   if (i < 0) {
-    if (SIM.t < SIM.radioBusy) return;
     let best = Infinity;
     SIM.radio.forEach((m, k) => { if (m.at <= SIM.t && m.at < best) { best = m.at; i = k; } });
   }
@@ -250,8 +317,8 @@ SIM.radioTick = () => {
   if (m.ac && m.opt.awaiting && m.ac.lastAtcT != null && m.ac.lastAtcT > m.q) return; // controller already talked to them
   SIM.log('pilot', m.phr.t, m.ac);
   if (typeof VOICE !== 'undefined') VOICE.speak(m.phr.s, m.ac);
-  SIM.radioBusy = SIM.t + 1.0 + m.phr.t.length * 0.045;
-  if (m.opt.awaiting) { m.ac.awaiting = SIM.t; m.ac.lastCall = m.phr; }
+  SIM.radioBusy = SIM.t + 0.8 + m.phr.t.length * 0.06;   // ~150 words a minute, then a short gap
+  if (m.opt.awaiting && m.ac) { m.ac.awaiting = SIM.t; m.ac.lastCall = m.phr; }
   if (m.opt.then) m.opt.then();
 };
 
@@ -299,6 +366,7 @@ SIM.calls = ac => {
 /* ---------- per-aircraft update ---------- */
 SIM.update = (ac, dt) => {
   switch (ac.phase) {
+    case 'push': SIM.push(ac, dt); break;
     case 'taxi': SIM.taxi(ac, dt); break;
     case 'hold': ac.gs = 0; break;
     case 'lineup': SIM.lineup(ac, dt); break;
@@ -335,12 +403,27 @@ SIM.taxi = (ac, dt) => {
     }
   }
   if (ac.crossing !== p && SIM.blocked(ac)) { ac.blockT = (ac.blockT || 0) + dt; if (ac.blockT < 25) { ac.gs = 0; return; } } else ac.blockT = 0;
-  const spd = p.name === 'ramp' ? 8 : ac.ti.taxi;
-  ac.gs += U.clamp(spd - ac.gs, -6 * dt, 3 * dt);
-  if (SIM.moveToward(ac, p, dt)) {
+  const spd = p.name === 'ramp' ? 8 : (ac.crossing === p ? ac.ti.taxi + 4 : ac.ti.taxi);
+  if (SIM.steer(ac, p, dt, spd, ac.path[1])) {
     ac.path.shift();
     if (ac.crossing === p) { ac.crossing = null; ac.onRunway = null; if (SIM.stripActive(p.cross)) SIM.log('gc', `GC: Runway ${PH.rwyT(SIM.rwyInUse(p.cross))} at ${p.name}, crossing complete.`, ac); }
   }
+};
+/* Ground steering: limited nosewheel turn rate, slows for corners, cuts corners slightly */
+SIM.steer = (ac, p, dt, spd, next) => {
+  const d = U.dist(ac.x, ac.y, p.x, p.y), b = U.brg(ac.x, ac.y, p.x, p.y), err = U.adiff(ac.hdg, b);
+  let corner = 0;
+  if (next) corner = Math.abs(U.adiff(b, U.brg(p.x, p.y, next.x, next.y)));
+  let tgt = spd;
+  if (Math.abs(err) > 50) tgt = Math.min(tgt, 5); else if (Math.abs(err) > 20) tgt = Math.min(tgt, 9);
+  if (corner > 40 && d < 450) tgt = Math.min(tgt, 9 + (d / 450) * (spd - 9));
+  ac.gs += U.clamp(tgt - ac.gs, -5 * dt, 2 * dt);
+  const rate = U.clamp(600 / Math.max(ac.gs, 4), 6, 40);            // tighter turns at low speed
+  ac.hdg = U.n360(ac.hdg + U.clamp(err, -rate * dt, rate * dt));
+  const lead = corner > 20 ? Math.min(90, ac.gs * U.KT * 2.5) : 18;  // begin the turn a little early
+  if (d <= Math.max(lead, ac.gs * U.KT * dt * 1.2)) return true;
+  if (Math.abs(err) > 120 && d < 60) { ac.x = p.x; ac.y = p.y; return true; }
+  SIM.fwd(ac, dt); return false;
 };
 SIM.taxiDone = ac => {
   if (ac.taxiFor === 'dep') { SIM.placeAtHold(ac); ac.gs = 0; return; }
@@ -361,13 +444,14 @@ SIM.approveCrossing = item => {
 };
 SIM.beginLineup = ac => {
   const r = D.RWY[ac.depRwy];
-  ac.phase = 'lineup'; ac.onRunway = r.strip; ac.path = [{ x: r.thr.x + r.dir.x * 250, y: r.thr.y + r.dir.y * 250 }];
+  ac.phase = 'lineup'; ac.onRunway = r.strip; ac.path = [{ x: r.thr.x + r.dir.x * 150, y: r.thr.y + r.dir.y * 150 }, { x: r.thr.x + r.dir.x * 420, y: r.thr.y + r.dir.y * 420 }];
 };
 SIM.lineup = (ac, dt) => {
-  ac.gs += U.clamp(12 - ac.gs, -5 * dt, 3 * dt);
-  if (SIM.moveToward(ac, ac.path[0], dt)) {
-    ac.path = []; ac.gs = 0; ac.hdg = D.RWY[ac.depRwy].trueHdg;
-    if (ac.clr === 'to') SIM.startRoll(ac); else { ac.phase = 'luaw'; ac.luawT = SIM.t; }
+  if (SIM.steer(ac, ac.path[0], dt, 9, ac.path[1])) {
+    ac.path.shift();
+    if (ac.path.length) return;
+    ac.hdg = D.RWY[ac.depRwy].trueHdg;
+    if (ac.clr === 'to') SIM.startRoll(ac); else { ac.gs = 0; ac.phase = 'luaw'; ac.luawT = SIM.t; }
   }
 };
 SIM.luawTick = ac => {
@@ -388,10 +472,10 @@ SIM.startRoll = ac => {
   const arr = SIM.arrivalInside(r.strip, 1.0, ac);
   if (arr) SIM.violation(30, `${ac.cs} departed with ${arr.cs} cleared to land inside 1 NM (JO 7110.65 3-9-6)`, ac);
 };
-SIM.roll = (ac, dt) => { ac.gs += ac.ti.accel * dt; SIM.fwd(ac, dt); if (ac.gs >= ac.ti.vr) SIM.liftoff(ac); };
+SIM.roll = (ac, dt) => { ac.gs += ac.ti.accel * (ac.gs < 40 ? 0.8 : 1) * dt; SIM.fwd(ac, dt); if (ac.gs >= ac.ti.vr) SIM.liftoff(ac); };
 SIM.liftoff = ac => {
   const r = D.RWY[ac.depRwy];
-  ac.air = true; ac.f.afterTO = true; ac.clr = null; ac.depT = SIM.t;
+  ac.air = true; ac.f.afterTO = true; ac.clr = null; ac.depT = SIM.t; ac.vs = 8; ac.trate = 0;
   ac.phase = ac.closed ? 'pattern' : 'dep';
   ac.tAlt = ac.closed ? D.ELEV + ac.ti.patAlt : ac.depAlt;
   ac.tSpd = ac.closed ? (ac.ti.patSpd || ac.ti.vcl) : ac.ti.vcl;
@@ -420,14 +504,13 @@ SIM.chooseExit = (ac, r) => {
   return ex.find(e => e.side === destSide) || ex[0] || { node: D.DEP_HOLDS[r.opp]?.[0] || 'J_N', name: 'end', along: r.len };
 };
 SIM.rollout = (ac, dt) => {
-  ac.gs = Math.max(22, ac.gs - ac.ti.decel * dt);
+  ac.gs = Math.max(22, ac.gs - ac.ti.decel * (ac.gs > 70 ? 1.15 : 0.75) * dt);   // reversers/autobrake, then taxi speed
   SIM.fwd(ac, dt);
   if (SIM.along(ac, ac.landRwy) >= ac.exit.along) { ac.phase = 'exit'; ac.path = [{ ...D.NODES[ac.exit.node] }]; }
 };
 SIM.exitMove = (ac, dt) => {
-  ac.gs = Math.max(14, ac.gs - 3 * dt);
-  if (SIM.moveToward(ac, ac.path[0], dt)) {
-    ac.path = []; ac.gs = 0; ac.onRunway = null; ac.exitNode = ac.exit.node; ac.phase = 'clear'; ac.clearT = SIM.t;
+  if (SIM.steer(ac, ac.path[0], dt, 15)) {
+    ac.path = []; ac.gs = 0; ac.onRunway = null; ac.exitNode = ac.exit.node; ac.phase = 'clear'; ac.clearT = SIM.t; ac.coastT = SIM.t;
     if (ac.f.fcGround || !ac.onFreq) SIM.startTaxiIn(ac);
   }
 };
@@ -461,14 +544,30 @@ SIM.fly = (ac, dt) => {
   if (dir < 0 && nav.mode !== 'orbit') d = -U.n360(ac.hdg - tgt);
   if (dir > 0 && nav.mode !== 'orbit') d = U.n360(tgt - ac.hdg);
   if (Math.abs(d) < 2 && nav.mode === 'hdg') nav.dir = 0;
-  const step = U.clamp(d, -ti.tr * dt, ti.tr * dt);
+  // Coordinated turn: rate = 1091·tan(bank)/TAS, bank rolled in/out at ~5°/s
+  const tas = Math.max(ac.gs, 50), maxBank = ti.cat === 'P' ? 30 : 25;
+  const maxRate = U.clamp(1091 * Math.tan(U.rad(maxBank)) / tas, 1.0, ti.cat === 'P' ? 6.5 : 3.5);
+  const wantRate = nav.mode === 'orbit' ? dir * maxRate : U.clamp(d * 0.45, -maxRate, maxRate);
+  ac.trate = ac.trate || 0;
+  ac.trate += U.clamp(wantRate - ac.trate, -maxRate * 0.6 * dt, maxRate * 0.6 * dt);
+  const step = ac.trate * dt;
   ac.hdg = U.n360(ac.hdg + step);
+  ac.bank = Math.atan(ac.trate * tas / 1091) * 180 / Math.PI;
   if (nav.mode === 'orbit' && nav.limit) { nav.turned = (nav.turned || 0) + Math.abs(step); if (nav.turned >= nav.limit) ac.nav = ac.navSaved || { mode: 'hdg', hdg: ac.hdg }; }
   if (nav.mode === 'final') SIM.finalVertical(ac, dt);
-  else { const dA = ac.tAlt - ac.alt, r = (dA > 0 ? ti.cr : ti.dr) / 60; ac.alt += U.clamp(dA, -r * dt, r * dt); }
-  const acc = ac.phase === 'dep' ? 3 : 1.5;
+  else {
+    // vertical speed eases in and out (ft/s); climb rate tapers with altitude
+    const dA = ac.tAlt - ac.alt, cr = ti.cr / 60 * (ac.alt > 4000 ? 0.75 : 1), dr = ti.dr / 60;
+    const want = U.clamp(dA / 6, -dr, cr);
+    ac.vs = (ac.vs || 0) + U.clamp(want - (ac.vs || 0), -6 * dt, 6 * dt);
+    ac.alt += ac.vs * dt;
+  }
+  if (ac.phase === 'dep' && ti.cat !== 'P') ac.tSpd = ac.alt < D.ELEV + 1000 ? ti.vr + 20 : Math.min(ti.vcl, 250);
+  if (ac.spdCap) ac.tSpd = Math.min(ac.tSpd, ac.spdCap);
+  const acc = ac.phase === 'dep' ? (ti.cat === 'J' ? 2.5 : 1.5) : ac.tSpd < ac.gs ? 1.2 : 1.5;
   ac.gs += U.clamp(ac.tSpd - ac.gs, -acc * dt, acc * dt);
   SIM.fwd(ac, dt);
+  if (ac.kind === 'arr') SIM.approachSpacing(ac);
 
   if (ac.f.afterTO && ac.alt > D.ELEV + (ti.cat === 'P' ? 300 : 400)) {
     ac.f.afterTO = false;
@@ -522,7 +621,7 @@ SIM.finalVertical = (ac, dt) => {
   ac.alt += U.clamp(target - ac.alt, -rate * dt, 0);
   ac.alt = Math.max(D.ELEV, ac.alt);
   if (ti.cat === 'P') ac.tSpd = al < -1.2 * U.NM ? Math.min(ac.tSpd || 90, 95) : ti.vapp;
-  else ac.tSpd = al < -6 * U.NM ? 180 : al < -4 * U.NM ? 160 : ti.vapp;
+  else ac.tSpd = al < -7 * U.NM ? 180 : al < -5 * U.NM ? 170 : al < -3.5 * U.NM ? Math.max(ti.vapp + 15, 150) : ti.vapp;
 };
 SIM.finalChecks = ac => {
   const r = D.RWY[ac.nav.rwy], al = SIM.along(ac, r.id), ti = ac.ti;

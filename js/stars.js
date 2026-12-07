@@ -2,7 +2,7 @@
 /* ===== STARS (TDW) display — CRC style ===== */
 const STARS = (() => {
   const S = {
-    range: 12, rr: 5, cx: 0, cy: 0, ldrDir: 'N', ldr: 2, char: 1, brite: 1, icons: false, ssa: true, placeCntr: false,
+    range: 12, rr: 5, wx: [true, true, true, true, true, true], cx: 0, cy: 0, ldrDir: 'N', ldr: 2, char: 1, brite: 1, icons: false, ssa: true, placeCntr: false,
     maps: { NORTH_H: true, SOUTH_H: false, SAT: true, FINAL_1: true, EMERGCY: false, CLASBC1: false },
   };
   let cv, ctx, W = 0, H = 0, dcb;
@@ -19,7 +19,19 @@ const STARS = (() => {
     buildDcb();
     cv.addEventListener('wheel', e => { e.preventDefault(); S.range = U.clamp(Math.round(S.range * (e.deltaY > 0 ? 1.15 : 1 / 1.15) * 10) / 10, 2, 60); buildDcb(); }, { passive: false });
     let drag = null;
-    cv.addEventListener('mousedown', e => { drag = { x: e.offsetX, y: e.offsetY, cx: S.cx, cy: S.cy, moved: false }; });
+    let dbDrag = null;
+    cv.addEventListener('mousedown', e => {
+      if (e.button > 2) return;
+      const hit = SIM.acs.find(a => a._db && e.offsetX >= a._db[0] && e.offsetX <= a._db[2] && e.offsetY >= a._db[1] && e.offsetY <= a._db[3]);
+      if (hit && !e.altKey) { dbDrag = { ac: hit, x: e.offsetX, y: e.offsetY, ox: hit._db[4], oy: hit._db[5], moved: false }; return; }
+      drag = { x: e.offsetX, y: e.offsetY, cx: S.cx, cy: S.cy, moved: false };
+    });
+    window.addEventListener('mousemove', e => {
+      if (!dbDrag) return; const r = cv.getBoundingClientRect(); const dx = e.clientX - r.left - dbDrag.x, dy = e.clientY - r.top - dbDrag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) dbDrag.moved = true;
+      if (dbDrag.moved) dbDrag.ac.sdb = { dx: dbDrag.ox + dx, dy: dbDrag.oy + dy };
+    });
+    window.addEventListener('mouseup', e => { if (!dbDrag) return; const d = dbDrag; dbDrag = null; if (!d.moved) UI.slew(d.ac, e); });
     window.addEventListener('mousemove', e => {
       if (!drag) return; const r = cv.getBoundingClientRect(); const dx = e.clientX - r.left - drag.x, dy = e.clientY - r.top - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
@@ -29,7 +41,7 @@ const STARS = (() => {
       if (!drag) return; const d = drag; drag = null;
       if (d.moved) return;
       if (S.placeCntr) { const [x, y] = fromScr(d.x, d.y); S.cx = x; S.cy = y; S.placeCntr = false; buildDcb(); return; }
-      const ac = pick(d.x, d.y); UI.slew(ac);
+      const ac = pick(d.x, d.y); UI.slew(ac, e);
     });
     cv.addEventListener('contextmenu', e => e.preventDefault());
   }
@@ -43,7 +55,7 @@ const STARS = (() => {
     }
     return best;
   }
-  const visible = ac => ac.air || ['roll', 'rollout', 'tgroll'].includes(ac.phase);
+  const visible = ac => ac.air || ['roll', 'rollout', 'tgroll', 'exit'].includes(ac.phase);
 
   function btn(label, opts = {}) {
     const b = document.createElement('div'); b.className = 'sbtn' + (opts.on ? ' on' : '') + (opts.dis ? ' dis' : '') + (opts.half ? ' half' : '');
@@ -66,7 +78,7 @@ const STARS = (() => {
     dcb.appendChild(col(mp(1, 'NORTH_H', 'NORTH_H'), mp(2, 'SOUTH_H', 'SOUTH_H')));
     dcb.appendChild(col(mp(3, 'SAT', 'SAT'), mp(4, 'FINAL_1', 'FINAL_1')));
     dcb.appendChild(col(mp(5, 'EMERGCY', 'EMERGCY'), mp(6, 'CLASBC1', 'CLASBC1')));
-    for (let i = 1; i <= 6; i++) dcb.appendChild(col(btn('WX' + i, { dis: false, click: () => { } })));
+    for (let i = 1; i <= 6; i++) dcb.appendChild(col(btn('WX' + i, { on: S.wx[i - 1], click: () => { S.wx[i - 1] = !S.wx[i - 1]; } })));
     dcb.appendChild(col(btn('BRITE', { click: () => { S.brite = (S.brite + 1) % 3; } })));
     const dirs = Object.keys(LDR_DIRS);
     dcb.appendChild(col(btn(`LDR DIR\n${S.ldrDir}`, { half: true, click: () => { S.ldrDir = dirs[(dirs.indexOf(S.ldrDir) + 1) % 8]; } }), btn(`LDR\n${S.ldr}`, { half: true, click: () => { S.ldr = (S.ldr + 1) % 8; }, wheel: d => { S.ldr = U.clamp(S.ldr + d, 0, 7); } })));
@@ -107,10 +119,17 @@ const STARS = (() => {
       for (const [h, l] of a.rwys) { const dx = Math.sin(U.rad(h)) * l / 2, dy = Math.cos(U.rad(h)) * l / 2; line([[x - dx, y - dy], [x + dx, y + dy]], mc, 1); }
       const [sx, sy] = toScr(x, y); ctx.fillStyle = mc; ctx.font = font(11); ctx.fillText(a.id, sx + 8, sy - 6);
     }
+    if (S.maps.SAT) for (const v of D.NAVAIDS) { const [x, y] = llnm(v.lat, v.lon); const [sx, sy] = toScr(x, y); ctx.strokeStyle = mc; ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.lineTo(sx + 6 * Math.cos(a), sy + 6 * Math.sin(a)); } ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, 7); ctx.stroke(); ctx.fillStyle = mc; ctx.font = font(11); ctx.fillText(v.id, sx + 9, sy + 4); }
     if (S.maps.EMERGCY) for (const a of D.SATS) { const [x, y] = llnm(a.lat, a.lon); const [sx, sy] = toScr(x, y); ctx.strokeStyle = mc; ctx.beginPath(); ctx.arc(sx, sy, 9, 0, 7); ctx.stroke(); }
     if (S.maps.CLASBC1) for (const rr of [5, 10, 15, 20, 30]) { const [sx, sy] = toScr(0, 0); const sc = Math.min(W, H) / (2 * S.range); ctx.strokeStyle = '#2f5f9a'; ctx.setLineDash([10, 6]); ctx.beginPath(); ctx.arc(sx, sy, rr * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     // VFR checkpoints
     for (const p of D.VFR_PTS) { const [sx, sy] = toScr(nm(p.x), nm(p.y)); ctx.strokeStyle = mc; ctx.beginPath(); ctx.moveTo(sx - 4, sy + 3); ctx.lineTo(sx, sy - 4); ctx.lineTo(sx + 4, sy + 3); ctx.closePath(); ctx.stroke(); }
+  }
+  function drawWx() {
+    if (typeof WX === 'undefined' || !WX.W.grid || !S.wx.some(Boolean)) return;
+    const img = WX.overlay(S.wx); if (!img) return;
+    const [x0, y0] = toScr(-WX.W.half, WX.W.half), [x1, y1] = toScr(WX.W.half, -WX.W.half);
+    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = S.brite === 0 ? 0.6 : S.brite === 2 ? 1 : 0.85; ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0); ctx.restore();
   }
   function drawRings() {
     const [sx, sy] = toScr(0, 0), sc = Math.min(W, H) / (2 * S.range);
@@ -162,9 +181,9 @@ const STARS = (() => {
       if (ac.kind === 'amb' && !ac.assoc) { ctx.fillStyle = COL.ldb; ctx.fillText(a3, x + 6, y - 8); continue; }
       const [lx, ly] = LDR_DIRS[S.ldrDir], L = 10 + S.ldr * 9;
       const ex = x + lx * L, ey = y + ly * L;
-      ctx.strokeStyle = dbCol; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + lx * 6, y + ly * 6); ctx.lineTo(ex, ey); ctx.stroke();
       const lh = Math.round(14 * (0.85 + S.char * 0.15));
       let tx = ex + (lx < -0.1 ? -80 : 3), ty = ey - (ly > 0.1 ? -lh : lh * 0.9);
+      if (ac.sdb) { tx = x + ac.sdb.dx; ty = y + ac.sdb.dy; }
       const line1 = (ac.awaiting != null && blink ? '' : '') + ac.cs + (ac.ca ? ' CA' : '');
       const gs2 = U.pad(Math.min(99, Math.round(p.gs / 10)), 2);
       const line2 = alt2 ? `${a3} ${gs2}${ac.ti.cwt}` : `${(ac.scratch || '').padEnd(3).slice(0, 3)} ${ac.type}`;
@@ -173,7 +192,12 @@ const STARS = (() => {
       ctx.fillText(line1, tx, ty);
       ctx.fillStyle = dbCol; ctx.fillText(line2, tx, ty + lh);
       if (sel) { ctx.strokeStyle = '#00ffff'; ctx.strokeRect(tx - 3, ty - lh + 2, 78, lh * 2 + 2); }
-      ac._db = [tx - 3, ty - lh, tx + 80, ty + lh + 4];
+      ac._db = [tx - 3, ty - lh, tx + 80, ty + lh + 4, tx - x, ty - y];
+      { // leader line to the nearest edge of the data block
+        const bx = U.clamp(x, tx - 2, tx + 76), by = U.clamp(y, ty - lh + 2, ty + lh);
+        const L2 = Math.hypot(bx - x, by - y);
+        if (L2 > 8) { ctx.strokeStyle = dbCol; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (bx - x) / L2 * 6, y + (by - y) / L2 * 6); ctx.lineTo(bx, by); ctx.stroke(); }
+      }
     }
   }
   function txt(lines, x, y) { ctx.font = font(13); let yy = y; const lh = Math.round(16 * (0.85 + S.char * 0.15)); for (const [t, c] of lines) { ctx.fillStyle = c || COL.text; ctx.fillText(t, x, yy); yy += lh; } }
@@ -184,6 +208,7 @@ const STARS = (() => {
       [`${hh}/${ss} ${SIM.wx.altim}`], [`${SIM.paused ? 'PAUSED ' : ''}OK/OK/NA S2 FUSED`, SIM.paused ? Y : G], [`${Math.round(S.range)}NM PTL: 0.5`],
       ['N99 999 U N99 999 A'], [`TPA ${SIM.wx.altim}  ${SIM.wx.atis} ${U.pad(SIM.wx.dir, 3)}${U.pad(SIM.wx.spd, 2)}`],
       [`${SIM.ops.name} OPS  ARR ${PH.rwyT(SIM.ops.arr)} DEP ${PH.rwyT(SIM.ops.dep)}`], [`10/28 ${SIM.cfg.r1028 ? 'ACTIVE' : 'INACTIVE'}`, SIM.cfg.r1028 ? G : Y],
+      [WX.W.radarTime ? `WX ${U.pad(WX.W.radarTime.getUTCHours(), 2)}${U.pad(WX.W.radarTime.getUTCMinutes(), 2)}Z ${WX.W.status}` : `WX ${WX.W.status}`, Y],
     ], 70, 70);
     // tower list (arrivals)
     const arrs = SIM.acs.filter(a => a.air && a.nav.mode === 'final' && !a.dead).sort((a, b) => SIM.along(b, b.nav.rwy) - SIM.along(a, a.nav.rwy));
@@ -195,6 +220,8 @@ const STARS = (() => {
     txt([['GC CROSSINGS'], ...SIM.coord.map((c, i) => [`${i + 1} ${c.ac.cs.padEnd(8)} ${c.rw}@${c.at}`, Y])], W - 290, H * 0.38);
     const vfr = SIM.acs.filter(a => a.ga && a.kind !== 'amb' && a.air);
     txt([['VFR LIST'], ...vfr.slice(0, 6).map((a, i) => [`${i + 1} ${a.cs.padEnd(7)} ${a.type} ${a.phase === 'pattern' ? 'PTN' : a.phase === 'vfrin' ? 'INB' : 'DEP'}`])], W - 290, H * 0.55);
+    const coast = SIM.acs.filter(a => !a.air && a.coastT != null && SIM.t - a.coastT < 40);
+    txt([['COAST/SUSPEND'], ...coast.slice(0, 5).map((a, i) => [`${i + 1} ${a.cs.padEnd(8)} CST`])], W - 290, H * 0.68);
     const cas = SIM.acs.filter(a => a.ca);
     txt([['LA/CA/MCI', cas.length ? COL.ca : G], ...cas.slice(0, 4).map(a => [a.cs, COL.ca])], W - 290, H * 0.76);
     txt([['CRDA STATUS'], ['1 TPA 01R/10'], ['2 TPA 01R/28'], ['3 TPA 19L/28'], ['4 TPA 19L/10'], ['5 TPA 10/01L'], ['6 TPA 10/19R']], 70, H - 150);
@@ -205,7 +232,7 @@ const STARS = (() => {
     if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; }
     if (!W || !H) return;
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    drawRings(); drawMaps(); drawCompass(); drawTargets(); drawLists();
+    drawWx(); drawRings(); drawMaps(); drawCompass(); drawTargets(); drawLists();
     if (S.placeCntr) { ctx.fillStyle = '#d8d800'; ctx.font = font(13); ctx.fillText('PLACE CNTR — click new center', W / 2 - 110, 40); }
   }
   return { init, draw, S };

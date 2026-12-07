@@ -15,9 +15,9 @@
     <div class="title-box">
       <div class="kicker">VATUSA · MIAMI ARTCC · D12</div>
       <h1>TOWER<span>//</span>SIM</h1>
-      <p class="sub">A CRC-style local control simulator. Clear them to land, clear them for takeoff, and work the VFRs.</p>
+      <p class="sub">A CRC-style local control simulator. Clear them to land, clear them for takeoff, and work the VFRs, by keyboard or by voice.</p>
       <button class="big" id="btn-play">PLAY</button>
-      <p class="fine">Built on FAA JO 7110.65 phraseology and the ZMA D12 Tampa ATCT SOP. For simulation use only; not for real-world navigation or ATC.</p>
+      <p class="fine">Built on FAA JO 7110.65 phraseology and the ZMA D12 Tampa ATCT SOP, with live KTPA weather. For simulation use only; not for real-world navigation or ATC.</p>
     </div>
   </section>
 
@@ -37,23 +37,37 @@
     </div>
   </section>
 
+  <section class="screen hidden" id="scr-position">
+    <div class="panel">
+      <div class="phead"><button class="back" data-back="scr-airport">‹ Back</button><h2>KTPA · Select position</h2></div>
+      <div class="pos-list">
+        <div class="pos-row locked"><span class="cs">TPA_DEL</span><span class="fq">133.600</span><span class="nm">Clearance Delivery</span><span class="st">AI controlled</span></div>
+        <div class="pos-row locked"><span class="cs">TPA_GND</span><span class="fq">121.700</span><span class="nm">Ground Control</span><span class="st">AI controlled</span></div>
+        <div class="pos-row" data-pos="TPA_TWR"><span class="cs">TPA_TWR</span><span class="fq">119.500</span><span class="nm">Local Control 1 (LC1) · S2 · LC2 combined</span><span class="st go">Sign on ›</span></div>
+        <div class="pos-row locked"><span class="cs">TPA_2_TWR</span><span class="fq">119.050</span><span class="nm">Local Control 2 (LC2)</span><span class="st">Combined to LC1</span></div>
+        <div class="pos-row locked"><span class="cs">TPA_F_APP</span><span class="fq">118.500</span><span class="nm">Tampa Final (F)</span><span class="st">AI controlled</span></div>
+      </div>
+    </div>
+  </section>
+
   <section class="screen hidden" id="scr-session">
     <div class="panel">
-      <div class="phead"><button class="back" data-back="scr-airport">‹ Back</button><h2>KTPA · Session</h2></div>
+      <div class="phead"><button class="back" data-back="scr-position">‹ Back</button><h2>TPA_TWR · Session</h2></div>
       <div class="form">
-        <div class="row"><span>Position</span><div class="pos">S2 · <b>TPA_TWR</b> · LC1 119.500 (LC2 combined)</div></div>
-        <div class="row"><span>Runway flow</span><div class="seg" data-key="flow"><button data-v="N">NORTH · land 1L / depart 1R</button><button data-v="S">SOUTH · land 19L / depart 19R</button></div></div>
+        <div class="row"><span>Weather</span><div class="seg" data-key="weather"><button data-v="real">Live KTPA METAR + radar</button><button data-v="random">Simulated</button></div></div>
+        <div class="row"><span>Live METAR</span><div class="metar" id="metar-preview">Fetching…</div></div>
+        <div class="row"><span>Runway flow</span><div class="seg" data-key="flow"><button data-v="AUTO">AUTO (by wind)</button><button data-v="N">NORTH · land 1L / depart 1R</button><button data-v="S">SOUTH · land 19L / depart 19R</button></div></div>
         <div class="row"><span>Traffic</span><div class="seg" data-key="density"><button data-v="light">Light</button><button data-v="normal">Moderate</button><button data-v="heavy">Push</button></div></div>
         <div class="row"><span>VFR traffic</span><div class="seg" data-key="vfr"><button data-v="true">On</button><button data-v="false">Off</button></div></div>
         <div class="row"><span>Runway 10/28</span><div class="seg" data-key="r1028"><button data-v="false">Inactive (to GC)</button><button data-v="true">Active</button></div></div>
-        <div class="row"><span>Pilot voices</span><div class="seg" data-key="voice"><button data-v="true">TTS on</button><button data-v="false">Text only</button></div></div>
+        <div class="row"><span>Audio</span><div><button class="back" id="btn-audio-menu">🎧 Push-to-talk, microphone &amp; headphones…</button></div></div>
       </div>
       <button class="big" id="btn-connect">CONNECT</button>
     </div>
   </section>
 
   <section class="screen hidden" id="scr-connect">
-    <div class="panel term"><div id="connect-log"></div></div>
+    <div class="panel term"><div id="connect-log"></div><div class="cbar"><div id="connect-bar"></div></div><button class="back skipbtn" id="btn-skip">Skip ››</button></div>
   </section>
 </div>
 
@@ -63,13 +77,15 @@
     <span class="ham">≡</span><span class="crc">CRC : 1</span>
     <span class="sep"></span>
     <span id="atis"></span>
+    <span id="ptt" class="ptt idle"></span>
     <span class="grow"></span>
     <span id="stats"></span>
     <span id="score">SCORE 0</span>
     <span id="clock"></span>
     <button id="btn-pause">❚❚ PAUSE</button>
     <button class="rate on" data-r="1">1×</button><button class="rate" data-r="2">2×</button><button class="rate" data-r="4">4×</button>
-    <button id="btn-voice" class="on" title="Pilot voices">🔊</button>
+    <button class="skip" data-s="15" title="Skip ahead 15 seconds">⏭ 15s</button><button class="skip" data-s="60" title="Skip ahead 1 minute">⏭ 1m</button>
+    <button id="btn-audio" title="Audio / push-to-talk">🎧</button>
     <button id="btn-help">? CMDS</button>
     <button id="btn-end" title="Close position">⏻</button>
   </div>
@@ -85,7 +101,7 @@
   <div class="bottom">
     <div class="comms">
       <div id="log"></div>
-      <div class="cmdline"><span class="prompt">TPA_TWR&gt;</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL8890 CTL   ·   890 CTO   ·   click a target then type   ·   ? for commands"><span id="cmderr"></span></div>
+      <div class="cmdline"><span class="prompt">TPA_TWR&gt;</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="DAL8890 CTL   ·   890 CTO   ·   or hold push-to-talk and speak   ·   ? for commands"><span id="cmderr"></span></div>
     </div>
     <div class="side">
       <div class="box"><div class="bh">CALLS PENDING</div><div id="pending"></div></div>
@@ -93,13 +109,33 @@
     </div>
     <div id="fpe"></div>
   </div>
+  <div id="fpwin" class="hidden"></div>
   <div id="help" class="hidden">
     <div class="help-in">
       <div class="phead"><h2>Command reference</h2><button class="back" id="help-close">Close ✕</button></div>
       <p>Commands combine into one transmission: <code>SWA2857 H340 CTO</code> → "Southwest Twenty-Eight Fifty-Seven, fly heading three four zero, wind…, runway one right, cleared for takeoff." Type the command and then click a target to send it to that target.</p>
+      <p><b>Voice:</b> hold your push-to-talk key and say it the way you would on frequency: "Delta eighty-eight ninety, runway one left, cleared to land." Pilots answer "say again" when they can't make out the call. <b>Alt+click</b> a target for its flight plan, and <b>drag a data block</b> to move it.</p>
       <table id="help-table"></table>
       <p class="fine">Scoring: +10 per arrival handed to Ground and per departure transferred on its heading, +5 per VFR, +2 per touch-and-go. Deductions for no landing clearance (−25), runway incursions or loss of runway separation (−50), wake turbulence (−20), late frequency changes, slow responses and unanswered GC coordination.</p>
     </div>
+  </div>
+</div>
+
+<!-- ================= AUDIO SETTINGS ================= -->
+<div id="audio" class="hidden">
+  <div class="help-in">
+    <div class="phead"><h2>Audio &amp; push-to-talk</h2><button class="back" id="audio-close">Done ✕</button></div>
+    <div class="form">
+      <div class="row"><span>Push-to-talk</span><div><button class="back" id="au-ptt">Left Ctrl</button> <span class="fine">Click, then press any key or mouse button 4/5</span></div></div>
+      <div class="row"><span>Microphone</span><div><select id="au-mic"><option value="default">System default</option></select> <button class="back hidden" id="au-perm">Allow microphone</button>
+        <div class="meter"><div id="au-level"></div></div></div></div>
+      <div class="row"><span>Headphones / output</span><div><select id="au-out"><option value="default">System default</option></select> <button class="back" id="au-test">Test</button></div></div>
+      <div class="row"><span>Volume</span><input type="range" id="au-vol" min="0" max="1" step="0.05"></div>
+      <div class="row"><span>Pilot voices</span><label><input type="checkbox" id="au-voices"> Speak pilot transmissions</label></div>
+      <div class="row"><span>Radio clicks</span><label><input type="checkbox" id="au-clicks"> Squelch clicks at start/end of transmissions</label></div>
+      <div class="row"><span>Speech recognition</span><div id="au-sr"></div></div>
+    </div>
+    <p class="fine" id="au-note">Speech recognition is the browser's built-in engine (Chrome/Edge), so it needs internet access and microphone permission. Radio clicks play on the output you pick. Pilot voices use the browser's speech engine, which plays on your system default output, so set your headset as the Windows default to hear them there.</p>
   </div>
 </div>
 
@@ -107,6 +143,8 @@
 <script src="js/data.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/commands.js"></script>
+<script src="js/wx.js"></script>
+<script src="js/voice.js"></script>
 <script src="js/stars.js"></script>
 <script src="js/said.js"></script>
 <script src="js/ui.js"></script>

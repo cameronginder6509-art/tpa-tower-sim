@@ -4,17 +4,7 @@
 
 A browser game for working tower positions the way you would on the VATSIM network, styled after the **CRC** client. You sign on to a tower position, then clear IFR arrivals to land, release departures, sequence VFR traffic and coordinate with Ground. You can do all of it by keyboard or by voice.
 
-The sim is built to hold **many airports**. Each one is a single data file with its runways, taxiways, frequencies, departure procedures, airlines and SOP rules, and the shared engine handles the aircraft, pilots, phraseology, displays, weather and voice.
-
-## Airports
-
-| Airport | Facility | Status |
-|---|---|---|
-| **KTPA** Tampa International | ZMA · D12 Tampa ATCT · TPA_TWR (LC1 119.500) | ✅ Playable |
-| **KMCO** Orlando International | ZJX · F11 Orlando ATCT | 🔜 Coming soon |
-| **KMIA** Miami International | ZMA · MIA ATCT | 🔜 Coming soon |
-
-Want to add one? See [docs/ADDING_AN_AIRPORT.md](docs/ADDING_AN_AIRPORT.md).
+The focus is one tower done as realistically as possible: **Tampa International (KTPA)**, working TPA_TWR (LC1 119.500) under the ZMA D12 Tampa ATCT SOP.
 
 It runs as static HTML/JS with no build step and no dependencies, so it can be hosted on GitHub Pages as-is.
 
@@ -24,7 +14,7 @@ It runs as static HTML/JS with no build step and no dependencies, so it can be h
 index.html              loading screens + CRC window
 css/style.css
 js/core.js              math + FAA JO 7110.65 phraseology (numbers, runways, altitudes, frequencies)
-js/airports/index.js    airport registry (drives the facility-select screen)
+js/airports/index.js    facility list (drives the facility-select screen)
 js/airports/ktpa.js     Tampa: runways, taxiways, exits, holds, frequencies, airlines, video maps
 js/sim.js               aircraft performance, pilots, radio, spawning, separation rules, scoring
 js/commands.js          command entry -> phraseology + readbacks

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TPA Tower Sim</title>
+<title>Tower Sim</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
   <section class="screen" id="scr-title">
     <div class="radar-bg"><div class="sweep"></div></div>
     <div class="title-box">
-      <div class="kicker">VATUSA · MIAMI ARTCC · D12</div>
+      <div class="kicker">VATUSA · TOWER CAB SIMULATOR</div>
       <h1>TOWER<span>//</span>SIM</h1>
       <p class="sub">A CRC-style local control simulator. Clear them to land, clear them for takeoff, and work the VFRs, by keyboard or by voice.</p>
       <button class="big" id="btn-play">PLAY</button>
@@ -24,16 +24,7 @@
   <section class="screen hidden" id="scr-airport">
     <div class="panel">
       <div class="phead"><button class="back" data-back="scr-title">‹ Back</button><h2>Select facility</h2></div>
-      <div class="apts">
-        <div class="apt-card" data-apt="KTPA">
-          <div class="apt-id">KTPA</div>
-          <div class="apt-name">Tampa International</div>
-          <div class="apt-meta">D12 Tampa ATCT · Class B · Runways 1L/19R, 1R/19L, 10/28</div>
-          <div class="apt-go">Select ›</div>
-        </div>
-        <div class="apt-card soon"><div class="apt-id">KMCO</div><div class="apt-name">Orlando International</div><div class="apt-meta">Coming later</div></div>
-        <div class="apt-card soon"><div class="apt-id">KMIA</div><div class="apt-name">Miami International</div><div class="apt-meta">Coming later</div></div>
-      </div>
+      <div class="apts" id="apt-list"></div>
     </div>
   </section>
 
@@ -167,7 +158,8 @@
 </div>
 
 <script src="js/core.js"></script>
-<script src="js/data.js"></script>
+<script src="js/airports/index.js"></script>
+<script src="js/airports/ktpa.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/commands.js"></script>
 <script src="js/wx.js"></script>

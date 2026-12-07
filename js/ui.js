@@ -18,6 +18,9 @@ const UI = (() => {
   }
   function initLoader() {
     $('#btn-play').onclick = () => show('scr-airport');
+    $('#apt-list').innerHTML = AIRPORTS.list.map(a => `<div class="apt-card${a.ready ? '' : ' soon'}" data-apt="${a.id}">
+        <div class="apt-id">${a.id}</div><div class="apt-name">${a.name}</div>
+        <div class="apt-meta">${a.artcc} · ${a.facility}${a.ready ? '' : ''}<br>${a.meta}</div>${a.ready ? '<div class="apt-go">Select ›</div>' : ''}</div>`).join('');
     document.querySelectorAll('.apt-card:not(.soon)').forEach(c => c.onclick = () => { cfg.airport = c.dataset.apt; show('scr-position'); });
     document.querySelectorAll('.pos-row:not(.locked)').forEach(r => r.onclick = () => { cfg.position = r.dataset.pos; show('scr-session'); });
     document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => show(b.dataset.back));

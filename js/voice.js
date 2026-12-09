@@ -40,10 +40,21 @@ const VOICE = (() => {
     speaking = true; click(0.05, 0.05);
     speechSynthesis.speak(u);
   }
+  /* ASDE-X safety-logic aural alert: a cab-speaker chime (not on frequency) */
+  function alert() {
+    if (SIM.skipping) return; const c = actx(); if (!c) return;
+    const t = c.currentTime;
+    [0, 0.22, 0.44, 0.66].forEach((d, i) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'square'; o.frequency.value = i % 2 ? 740 : 990;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.12 * AUDIO_CFG.vol + 0.0002, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.19);
+      o.connect(g); g.connect(c.destination); o.start(t + d); o.stop(t + d + 0.21);
+    });
+  }
   // frequency is busy while a pilot is talking, for a short gap after, and while you hold PTT
   const busy = () => pttDown || speaking || (window.speechSynthesis && speechSynthesis.speaking) || performance.now() - lastEnd < 450;
   return {
-    speak, busy, click, applySink, actx,
+    speak, busy, click, applySink, actx, alert,
     set: v => { AUDIO_CFG.voices = v; saveAudioCfg(); if (!v && window.speechSynthesis) speechSynthesis.cancel(); },
     get on() { return AUDIO_CFG.voices; },
     setPtt: v => { pttDown = v; },
@@ -196,7 +207,7 @@ const VPARSE = (() => {
     const rwTok = rw ? ' ' + rw : '';
     add(/\b(turn left|turn right|fly|left|right)\s+heading\s+(\d{1,3})\b/, m => { const h = +m[2]; if (h < 1 || h > 360) { notes.push('Heading out of range'); return null; } return (m[1].endsWith('left') ? 'L' : m[1].endsWith('right') ? 'R' : 'H') + String(h).padStart(3, '0'); });
     add(/\bfly runway heading\b/, () => 'RH');
-    add(/\b(climb and |descend and )?maintain\s+(\d{3,5})\b/, m => { const a = +m[2]; if (a < 1000 || a > 10000) { notes.push('Altitude out of range'); return null; } return (m[1]?.startsWith('climb') ? 'C' : m[1]?.startsWith('descend') ? 'D' : 'A') + Math.round(a / 100); });
+    add(/\b(climb and |descend and )?maintain\s+(\d{3,5})\b(?! knots)/, m => { const a = +m[2]; if (a < 1000 || a > 10000) { notes.push('Altitude out of range'); return null; } return (m[1]?.startsWith('climb') ? 'C' : m[1]?.startsWith('descend') ? 'D' : 'A') + Math.round(a / 100); });
     add(/\bline up and wait\b/, () => 'LUAW');
     add(/\bcleared for takeoff\b/, () => 'CTO');
     add(/\bcleared to land\b/, () => 'CTL' + rwTok);
@@ -214,6 +225,9 @@ const VPARSE = (() => {
     add(/\bmake (left|right) 360\b/, m => '360' + (m[1] === 'left' ? 'L' : 'R'));
     add(/\bsquawk (\d{4})\b/, m => /^[0-7]{4}$/.test(m[1]) ? 'SQ' + m[1] : null);
     add(/\bident\b/, () => 'ID');
+    add(/\b(reduce|increase)( speed)? to (\d{2,3})\b|\bmaintain (\d{2,3}) knots\b/, m => 'S' + (m[3] || m[4]));
+    add(/\b(reduce to )?(minimum|final) approach speed\b/, () => 'MAS');
+    add(/\bresume normal speed\b/, () => 'RNS');
     add(/\bcontinue\b/, () => 'CONT');
     if (/\btaxi\b/.test(r)) notes.push('Taxi instructions belong to Ground (TPA_GND 121.7); as Tower use hold short, line up and wait, cross, or contact ground');
     if (!found.length && !notes.length) add(/\broger\b/, () => 'ROG');

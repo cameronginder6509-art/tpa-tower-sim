@@ -39,6 +39,7 @@ const SAID = (() => {
     let drag = null;
     let dbDrag = null;
     cv.addEventListener('mousedown', e => {
+      if (e.button === 1) { e.preventDefault(); const ac = pick(e.offsetX, e.offsetY); if (ac) ac.hl = !ac.hl; return; }
       if (e.button > 2) return;
       const hit = SIM.acs.find(a => a._sdb && e.offsetX >= a._sdb[0] && e.offsetX <= a._sdb[2] && e.offsetY >= a._sdb[1] && e.offsetY <= a._sdb[3]);
       if (hit && !e.altKey) { dbDrag = { ac: hit, x: e.offsetX, y: e.offsetY, ox: hit._sdb[4], oy: hit._sdb[5], moved: false }; return; }
@@ -128,7 +129,8 @@ const SAID = (() => {
       // aircraft icon: orange for heavies (CWT A-C), cyan for everything else
       const heavy = 'ABC'.includes(ac.ti.cwt);
       const sz = heavy ? 11 : ac.ti.cat === 'P' ? 6 : 8.5;
-      drawPlane(x, y, ac.hdg - S.rot, sz, heavy ? '#ff8f1f' : ac.kind === 'amb' ? '#7fb6c4' : '#3fd6ee');
+      const alert = ALERTS.some(a => a.acs.includes(ac));
+      drawPlane(x, y, ac.hdg - S.rot, sz, alert && blink ? '#ff2020' : heavy ? '#ff8f1f' : ac.kind === 'amb' ? '#7fb6c4' : '#3fd6ee');
       if (UI.sel === ac) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.strokeRect(x - sz - 3, y - sz - 3, sz * 2 + 6, sz * 2 + 6); }
       if (!S.db) continue;
       const L = 14 + S.ldr * 8;
@@ -136,16 +138,17 @@ const SAID = (() => {
       if (ac.adb) { ex = x + ac.adb.dx; ey = y + ac.adb.dy; }
       const lh = Math.round(14 * (0.85 + S.char * 0.15));
       { const bx = U.clamp(x, ex - 2, ex + 90), by = U.clamp(y, ey - lh * 2 + 4, ey + 2); const L2 = Math.hypot(bx - x, by - y);
-        if (L2 > sz + 2) { ctx.strokeStyle = p.dbg; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (bx - x) / L2 * (sz + 1), y + (by - y) / L2 * (sz + 1)); ctx.lineTo(bx, by); ctx.stroke(); } }
+        if (L2 > sz + 2) { ctx.strokeStyle = ac.hl ? '#3f9bff' : p.dbg; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (bx - x) / L2 * (sz + 1), y + (by - y) / L2 * (sz + 1)); ctx.lineTo(bx, by); ctx.stroke(); } }
       const calling = ac.awaiting != null && ac.onFreq;
       ctx.font = font(14);
       const z = t => t.replace(/0/g, 'Ø');
       const where = ac.phase === 'push' ? 'P/B' : ac.kind === 'amb' ? '' : (ac.dest === 'KTPA' ? 'TPA' : (ac.dest || '').replace(/^K/, ''));
       const l1 = z(ac.cs);
       const l2 = z(`${ac.type} ${where}`) + (ac.air ? ' ' + z(U.pad(Math.round(ac.alt / 100), 3)) : '');
-      ctx.fillStyle = calling && blink ? '#ffff70' : (ac.ca ? '#ff4040' : p.dbg);
+      const dbc = alert ? '#ff4040' : ac.hl ? '#3f9bff' : p.dbg;
+      ctx.fillStyle = calling && blink ? '#ffff70' : (ac.ca ? '#ff4040' : dbc);
       ctx.fillText(l1, ex, ey - lh);
-      ctx.fillStyle = p.dbg; ctx.fillText(l2, ex, ey);
+      ctx.fillStyle = dbc; ctx.fillText(l2, ex, ey);
       ex += 2;
       ac._sdb = [ex - 8, ey - lh * 2, ex + 110, ey + 4, ex - x, ey - y];
     }
@@ -157,6 +160,35 @@ const SAID = (() => {
     ctx.lineTo(1.3, 6.5); ctx.lineTo(4.2, 8.6); ctx.lineTo(4.2, 10); ctx.lineTo(0, 9); ctx.lineTo(-4.2, 10); ctx.lineTo(-4.2, 8.6); ctx.lineTo(-1.3, 6.5);
     ctx.lineTo(-1.6, 1.2); ctx.lineTo(-10, 3.4); ctx.lineTo(-10, 1.5); ctx.lineTo(-1.6, -2.5); ctx.lineTo(-1.6, -6); ctx.closePath(); ctx.fill();
     ctx.restore();
+  }
+  let ALERTS = [], alertSaid = {};
+  function safetyLogic() {
+    const out = [];
+    for (const s in D.STRIPS) {
+      if (!SIM.stripActive(s)) continue;
+      const occ = SIM.occupants(s);
+      const arr = SIM.acs.find(a => a.air && !a.dead && a.nav.mode === 'final' && D.RWY[a.nav.rwy].strip === s && SIM.along(a, a.nav.rwy) > -0.9 * U.NM && SIM.along(a, a.nav.rwy) < 0);
+      if (arr && occ.length && arr.clr !== 'low') out.push({ k: s + 'A', text: `ARRIVAL RWY ${PH.rwyT(arr.nav.rwy)} OCCUPIED`, acs: [arr, ...occ] });
+      const fast = occ.filter(o => o.gs > 40 && (o.phase === 'roll' || o.phase === 'tgroll'));
+      if (fast.length && occ.length > 1) out.push({ k: s + 'D', text: `RWY ${PH.rwyT(fast[0].depRwy || s)} DEPARTURE CONFLICT`, acs: occ });
+    }
+    ALERTS = out;
+    for (const a of out) if (!alertSaid[a.k] || SIM.t - alertSaid[a.k] > 20) {        // aural alert once per event
+      alertSaid[a.k] = SIM.t;
+      SIM.log('viol', `ASDE-X: ${a.text} — ${a.acs.map(o => o.cs).join(', ')}`);
+      if (typeof VOICE !== 'undefined' && VOICE.alert) VOICE.alert('Warning, ' + a.text.toLowerCase().replace(/rwy/, 'runway'));
+    }
+  }
+  function drawAlerts() {
+    if (!ALERTS.length) return;
+    const blink = Math.floor(performance.now() / 400) % 2 === 0;
+    ctx.font = font(16); ctx.textAlign = 'center';
+    ALERTS.forEach((a, i) => {
+      const w = ctx.measureText(a.text).width + 24, y = 54 + i * 28;
+      ctx.fillStyle = blink ? '#c00000' : '#7a0000'; ctx.fillRect(W / 2 - w / 2, y - 18, w, 24);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(a.text, W / 2, y);
+    });
+    ctx.textAlign = 'left';
   }
   function drawHeader() {
     const z = SIM.zulu();
@@ -178,8 +210,8 @@ const SAID = (() => {
     if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; }
     if (!W || !H) return;
     ctx.fillStyle = pal().bg; ctx.fillRect(0, 0, W, H);
-    drawAirport(); drawTargets(); drawHeader();
+    drawAirport(); drawTargets(); drawHeader(); drawAlerts();
   }
   function fit() { if (!cv) return; const h = cv.clientHeight || 800; S.scale = DEF.scale = U.clamp(Math.min(h / 11800, (cv.clientWidth || 1200) / 12500), 0.03, 0.2); }
-  return { init, draw, S, fit };
+  return { init, draw, S, fit, safety: safetyLogic };
 })();

@@ -3,11 +3,12 @@
 const STARS = (() => {
   const S = {
     range: 12, rr: 5, wx: [true, true, true, true, true, true], cx: 0, cy: 0, ldrDir: 'N', ldr: 2, char: 1, brite: 1, icons: false, ssa: true, placeCntr: false,
+    ptl: 1.0, ptlOwn: true, ptlAll: false, histN: 5, aux: false,
     maps: { NORTH_H: true, SOUTH_H: false, SAT: true, FINAL_1: true, EMERGCY: false, CLASBC1: false },
   };
   let cv, ctx, W = 0, H = 0, dcb;
   const LDR_DIRS = { N: [0, -1], NE: [0.7, -0.7], E: [1, 0], SE: [0.7, 0.7], S: [0, 1], SW: [-0.7, 0.7], W: [-1, 0], NW: [-0.7, -0.7] };
-  const COL = { map: '#8c8c00', ring: '#4a4a4a', text: '#00d000', owned: '#ffffff', other: '#00c800', ldb: '#00b400', hist: ['#2040ff', '#1a36d0', '#152ca8', '#102280', '#0c1a60', '#081448', '#061038', '#040c28'], ca: '#ff3030', compass: '#909090' };
+  const COL = { map: '#8c8c00', ring: '#4a4a4a', text: '#00d000', owned: '#ffffff', other: '#00c800', ldb: '#00b400', hist: ['#2040ff', '#1a36d0', '#152ca8', '#102280', '#0c1a60', '#081448', '#061038', '#040c28'], ca: '#ff3030', compass: '#909090', hl: '#3f9bff' };
   const nm = v => v / U.NM;
   const toScr = (xnm, ynm) => { const sc = Math.min(W, H) / (2 * S.range); return [W / 2 + (xnm - S.cx) * sc, H / 2 - (ynm - S.cy) * sc]; };
   const fromScr = (sx, sy) => { const sc = Math.min(W, H) / (2 * S.range); return [(sx - W / 2) / sc + S.cx, -(sy - H / 2) / sc + S.cy]; };
@@ -21,6 +22,7 @@ const STARS = (() => {
     let drag = null;
     let dbDrag = null;
     cv.addEventListener('mousedown', e => {
+      if (e.button === 1) { e.preventDefault(); const ac = pick(e.offsetX, e.offsetY); if (ac) ac.hl = !ac.hl; return; }
       if (e.button > 2) return;
       const hit = SIM.acs.find(a => a._db && e.offsetX >= a._db[0] && e.offsetX <= a._db[2] && e.offsetY >= a._db[1] && e.offsetY <= a._db[3]);
       if (hit && !e.altKey) { dbDrag = { ac: hit, x: e.offsetX, y: e.offsetY, ox: hit._db[4], oy: hit._db[5], moved: false }; return; }
@@ -55,7 +57,8 @@ const STARS = (() => {
     }
     return best;
   }
-  const visible = ac => ac.air || ['roll', 'rollout', 'tgroll', 'exit'].includes(ac.phase);
+  // Radar-derived targets only: anything on the ground or reporting 000 is filtered (no ground clutter)
+  const visible = ac => ac.air && Math.round(((ac.disp || ac).alt) / 100) > 0;
 
   function btn(label, opts = {}) {
     const b = document.createElement('div'); b.className = 'sbtn' + (opts.on ? ' on' : '') + (opts.dis ? ' dis' : '') + (opts.half ? ' half' : '');
@@ -67,6 +70,17 @@ const STARS = (() => {
   function col(...btns) { const c = document.createElement('div'); c.className = 'scol'; btns.forEach(b => c.appendChild(b)); return c; }
   function buildDcb() {
     if (!dcb) return; dcb.innerHTML = '';
+    if (S.aux) {                                   // auxiliary DCB (STARS "SHIFT" menu) replaces the main one
+      dcb.appendChild(col(btn('VOL\n10', { dis: true })));
+      dcb.appendChild(col(btn(`HISTORY\n${S.histN}`, { click: e => { S.histN = (S.histN + (e.shiftKey ? 10 : 1)) % 11; }, wheel: d => { S.histN = U.clamp(S.histN + d, 0, 10); } })));
+      dcb.appendChild(col(btn('H_RATE\n4.0', { dis: true })));
+      dcb.appendChild(col(btn('CURSOR\nHOME', { half: true, click: () => { S.cx = 0; S.cy = 0; } }), btn('CSR SPD\n4', { half: true, dis: true })));
+      dcb.appendChild(col(btn('PTL OWN', { half: true, on: S.ptlOwn, click: () => { S.ptlOwn = !S.ptlOwn; } }), btn('PTL ALL', { half: true, on: S.ptlAll, click: () => { S.ptlAll = !S.ptlAll; } })));
+      dcb.appendChild(col(btn('DWELL\nOFF', { dis: true })));
+      dcb.appendChild(col(btn('TPA\nCRDA', { dis: true })));
+      dcb.appendChild(col(btn('SHIFT', { on: true, click: () => { S.aux = false; } })));
+      return;
+    }
     const rangeB = btn(`RANGE\n${Math.round(S.range)}`, { click: e => { S.range = U.clamp(S.range + (e.shiftKey ? 2 : -2), 2, 60); }, wheel: d => { S.range = U.clamp(S.range - d, 2, 60); } });
     rangeB.title = 'Click: zoom in (shift-click out) · wheel to adjust';
     dcb.appendChild(col(rangeB));
@@ -82,12 +96,14 @@ const STARS = (() => {
     dcb.appendChild(col(btn('BRITE', { click: () => { S.brite = (S.brite + 1) % 3; } })));
     const dirs = Object.keys(LDR_DIRS);
     dcb.appendChild(col(btn(`LDR DIR\n${S.ldrDir}`, { half: true, click: () => { S.ldrDir = dirs[(dirs.indexOf(S.ldrDir) + 1) % 8]; } }), btn(`LDR\n${S.ldr}`, { half: true, click: () => { S.ldr = (S.ldr + 1) % 8; }, wheel: d => { S.ldr = U.clamp(S.ldr + d, 0, 7); } })));
+    const ptlSteps = [0, 0.5, 1, 1.5, 2, 3, 4, 5];
+    dcb.appendChild(col(btn(`PTL\nLNTH ${S.ptl.toFixed(1)}`, { click: e => { const i = ptlSteps.indexOf(S.ptl); S.ptl = ptlSteps[(i + (e.shiftKey ? ptlSteps.length - 1 : 1)) % ptlSteps.length]; }, wheel: d => { S.ptl = ptlSteps[U.clamp(ptlSteps.indexOf(S.ptl) + d, 0, ptlSteps.length - 1)]; } })));
     dcb.appendChild(col(btn('CHAR\nSIZE', { click: () => { S.char = (S.char + 1) % 4; } })));
     dcb.appendChild(col(btn('MODE\nFSL', { dis: true })));
     dcb.appendChild(col(btn('PREF', { on: S.icons, click: () => { S.icons = !S.icons; } })));
     dcb.appendChild(col(btn('SITE\nFUSED', { dis: true })));
     dcb.appendChild(col(btn('SSA\nFILTER', { half: true, on: !S.ssa, click: () => { S.ssa = !S.ssa; } }), btn('GI TEXT\nFILTER', { half: true })));
-    dcb.appendChild(col(btn('SHIFT')));
+    dcb.appendChild(col(btn('SHIFT', { on: S.aux, click: () => { S.aux = !S.aux; } })));
   }
 
   function line(pts, color, width = 1, dash) {
@@ -164,11 +180,17 @@ const STARS = (() => {
       if (!visible(ac) || !ac.disp) continue;
       const p = ac.disp;
       // history
-      ac.hist.forEach((h, i) => { const [hx, hy] = toScr(nm(h.x), nm(h.y)); ctx.fillStyle = COL.hist[i] || COL.hist[7]; ctx.beginPath(); ctx.arc(hx, hy, 2.6, 0, 7); ctx.fill(); });
+      ac.hist.slice(0, S.histN).forEach((h, i) => { const [hx, hy] = toScr(nm(h.x), nm(h.y)); ctx.fillStyle = COL.hist[i] || COL.hist[7]; ctx.beginPath(); ctx.arc(hx, hy, 2.6, 0, 7); ctx.fill(); });
       const [x, y] = toScr(nm(p.x), nm(p.y));
       const owned = ac.onFreq && ac.kind !== 'amb';
       const sel = UI.sel === ac;
-      const dbCol = ac.ca ? COL.ca : owned ? COL.owned : ac.assoc || ac.kind !== 'amb' ? COL.other : COL.ldb;
+      const dbCol = ac.ca ? COL.ca : ac.hl ? COL.hl : owned ? COL.owned : ac.assoc || ac.kind !== 'amb' ? COL.other : COL.ldb;
+      // PTL: projected track line, ground track x PTL length (minutes)
+      if (S.ptl > 0 && (S.ptlAll || (S.ptlOwn && owned) || ac.ptl)) {
+        const L = p.gs * S.ptl / 60, h = U.rad(ac.nav.mode === 'final' ? D.RWY[ac.nav.rwy].trueHdg : p.hdg);
+        const [px, py] = toScr(nm(p.x) + Math.sin(h) * L, nm(p.y) + Math.cos(h) * L);
+        ctx.strokeStyle = dbCol; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(px, py); ctx.stroke();
+      }
       if (S.icons) {
         ctx.save(); ctx.translate(x, y); ctx.rotate(U.rad(p.hdg)); ctx.fillStyle = dbCol; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
       } else {
@@ -212,7 +234,7 @@ const STARS = (() => {
     const z = SIM.zulu(), hh = U.pad(z.getUTCHours(), 2) + U.pad(z.getUTCMinutes(), 2), ss = U.pad(z.getUTCSeconds(), 2);
     const G = COL.text, Y = '#d8d800';
     if (S.ssa) txt([
-      [`${hh}/${ss} ${SIM.wx.altim}`], [`${SIM.paused ? 'PAUSED ' : ''}OK/OK/NA S2 FUSED`, SIM.paused ? Y : G], [`${Math.round(S.range)}NM PTL: 0.5`],
+      [`${hh}/${ss} ${SIM.wx.altim}`], [`${SIM.paused ? 'PAUSED ' : ''}OK/OK/NA S2 FUSED`, SIM.paused ? Y : G], [`${Math.round(S.range)}NM PTL: ${S.ptl.toFixed(1)}`],
       ['N99 999 U N99 999 A'], [`TPA ${SIM.wx.altim}  ${SIM.wx.atis} ${U.pad(SIM.wx.dir, 3)}${U.pad(SIM.wx.spd, 2)}`],
       [`${SIM.ops.name} OPS  ARR ${PH.rwyT(SIM.ops.arr)} DEP ${PH.rwyT(SIM.ops.dep)}`], [`10/28 ${SIM.cfg.r1028 ? 'ACTIVE' : 'INACTIVE'}`, SIM.cfg.r1028 ? G : Y],
       [WX.W.radarTime ? `WX ${U.pad(WX.W.radarTime.getUTCHours(), 2)}${U.pad(WX.W.radarTime.getUTCMinutes(), 2)}Z ${WX.W.status}` : `WX ${WX.W.status}`, Y],

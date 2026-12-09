@@ -48,10 +48,14 @@
         <div class="row"><span>Weather</span><div class="seg" data-key="weather"><button data-v="real">Live KTPA METAR + radar</button><button data-v="random">Simulated</button></div></div>
         <div class="row"><span>Live METAR</span><div class="metar" id="metar-preview">Fetching…</div></div>
         <div class="row"><span>Runway flow</span><div class="seg" data-key="flow"><button data-v="AUTO">AUTO (by wind)</button><button data-v="N">NORTH · land 1L / depart 1R</button><button data-v="S">SOUTH · land 19L / depart 19R</button></div></div>
-        <div class="row"><span>Aircraft speed</span><div class="seg" data-key="pace"><button data-v="0.4">Slow (0.4×)</button><button data-v="0.6">Normal (0.6×)</button><button data-v="1">Fast (real time)</button></div></div>
-        <div class="row"><span>Traffic</span><div class="seg" data-key="density"><button data-v="light">Light</button><button data-v="normal">Moderate</button><button data-v="heavy">Push</button></div></div>
-        <div class="row"><span>VFR traffic</span><div class="seg" data-key="vfr"><button data-v="true">On</button><button data-v="false">Off</button></div></div>
+        <div class="row"><span>Traffic level</span><div class="seg" data-key="density"><button data-v="light">Light (~9 arr/hr)</button><button data-v="normal">Moderate (~18/hr)</button><button data-v="heavy">Push (~30/hr)</button></div></div>
+        <div class="row"><span>Traffic type</span><div class="seg" data-key="mix"><button data-v="mixed">Mixed IFR + VFR</button><button data-v="ifr">IFR only</button><button data-v="vfr">VFR only</button></div></div>
         <div class="row"><span>Runway 10/28</span><div class="seg" data-key="r1028"><button data-v="false">Inactive (to GC)</button><button data-v="true">Active</button></div></div>
+        <div class="row sub"><span>Speed settings</span><div class="fine">All of these can be changed in-game from the SPEEDS button.</div></div>
+        <div class="row"><span>Sim pace</span><div class="seg" data-key="pace"><button data-v="0.4">Slow (0.4×)</button><button data-v="0.6">Normal (0.6×)</button><button data-v="1">Real time</button></div></div>
+        <div class="row"><span>Approach speeds</span><div class="seg" data-key="appr"><button data-v="std">Standard (180/170 → Vapp)</button><button data-v="red">Reduced (160 → Vapp)</button><button data-v="min">Minimum approach speed</button></div></div>
+        <div class="row"><span>Taxi speed</span><div class="seg" data-key="taxiK"><button data-v="0.75">Slow</button><button data-v="1">Normal</button><button data-v="1.35">Fast</button></div></div>
+        <div class="row"><span>Takeoffs</span><div class="seg" data-key="rtTO"><button data-v="true">Always real time</button><button data-v="false">Follow sim pace</button></div></div>
         <div class="row"><span>Audio</span><div><button class="back" id="btn-audio-menu">🎧 Push-to-talk, microphone &amp; headphones…</button></div></div>
       </div>
       <button class="big" id="btn-connect">CONNECT</button>
@@ -74,7 +78,7 @@
     <span id="stats"></span>
     <span id="score">SCORE 0</span>
     <span id="clock"></span>
-    <button id="btn-pace" title="Aircraft speed: Slow / Normal / Fast">PACE NORMAL</button>
+    <button id="btn-speeds" title="Sim pace, approach / taxi speeds, takeoffs">SPEEDS</button>
     <button id="btn-pause">❚❚ PAUSE</button>
     <button class="rate on" data-r="1">1×</button><button class="rate" data-r="2">2×</button><button class="rate" data-r="4">4×</button>
     <button class="skip" data-s="15" title="Skip ahead 15 seconds">⏭ 15s</button><button class="skip" data-s="60" title="Skip ahead 1 minute">⏭ 1m</button>
@@ -132,10 +136,24 @@
     <div class="help-in">
       <div class="phead"><h2>Command reference</h2><button class="back" id="help-close">Close ✕</button></div>
       <p>Commands combine into one transmission: <code>SWA2857 H340 CTO</code> → "Southwest Twenty-Eight Fifty-Seven, fly heading three four zero, wind…, runway one right, cleared for takeoff." Type the command and then click a target to send it to that target.</p>
-      <p><b>Voice:</b> hold your push-to-talk key and say it the way you would on frequency: "Delta eighty-eight ninety, runway one left, cleared to land." Pilots answer "say again" when they can't make out the call. <b>Alt+click</b> a target for its flight plan, and <b>drag a data block</b> to move it.</p>
+      <p><b>Voice:</b> hold your push-to-talk key and say it the way you would on frequency: "Delta eighty-eight ninety, runway one left, cleared to land." Pilots answer "say again" when they can't make out the call. <b>Alt+click</b> a target for its flight plan, <b>middle-click</b> it to highlight it blue, and <b>drag a data block</b> to move it. STARS: PTL LNTH on the DCB, and PTL OWN / ALL and HISTORY under SHIFT.</p>
       <table id="help-table"></table>
       <p class="fine">Scoring: +10 per arrival handed to Ground and per departure transferred on its heading, +5 per VFR, +2 per touch-and-go. Deductions for no landing clearance (−25), runway incursions or loss of runway separation (−50), wake turbulence (−20), late frequency changes, slow responses and unanswered GC coordination.</p>
     </div>
+  </div>
+</div>
+
+<!-- ================= SPEED SETTINGS (in-game) ================= -->
+<div id="speeds" class="hidden">
+  <div class="help-in">
+    <div class="phead"><h2>Speed settings</h2><button class="back" id="speeds-close">Done ✕</button></div>
+    <div class="form">
+        <div class="row"><span>Sim pace</span><div class="seg" data-key="pace"><button data-v="0.4">Slow (0.4×)</button><button data-v="0.6">Normal (0.6×)</button><button data-v="1">Real time</button></div></div>
+        <div class="row"><span>Approach speeds</span><div class="seg" data-key="appr"><button data-v="std">Standard (180/170 → Vapp)</button><button data-v="red">Reduced (160 → Vapp)</button><button data-v="min">Minimum approach speed</button></div></div>
+        <div class="row"><span>Taxi speed</span><div class="seg" data-key="taxiK"><button data-v="0.75">Slow</button><button data-v="1">Normal</button><button data-v="1.35">Fast</button></div></div>
+        <div class="row"><span>Takeoffs</span><div class="seg" data-key="rtTO"><button data-v="true">Always real time</button><button data-v="false">Follow sim pace</button></div></div>
+    </div>
+    <p class="fine">Sim pace slows the whole world down. Takeoffs normally stay in real time, so a 737 still rolls in about 30 seconds. Approach speeds set what Final gives you on the approach. You can also assign speeds yourself: <code>S170</code>, <code>MAS</code> (reduce to minimum approach speed) and <code>RNS</code> (resume normal speed).</p>
   </div>
 </div>
 

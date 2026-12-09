@@ -7,13 +7,18 @@ const UI = (() => {
   U_.sel = null;
 
   /* ---------- loader ---------- */
-  const cfg = { airport: 'KTPA', position: 'TPA_TWR', flow: 'AUTO', density: 'normal', vfr: true, r1028: false, weather: 'real', pace: '0.6' };
-  const PACE = { '0.4': 'SLOW', '0.6': 'NORMAL', '1': 'FAST' };
+  const cfg = { airport: 'KTPA', position: 'TPA_TWR', flow: 'AUTO', density: 'normal', mix: 'mixed', r1028: false, weather: 'real', pace: '0.6', appr: 'std', taxiK: '1', rtTO: true };
+  const PACE = { '0.4': 'SLOW', '0.6': 'NORMAL', '1': 'REAL' };
+  const SPEED_KEYS = ['pace', 'appr', 'taxiK', 'rtTO'];
   function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== id)); }
   function seg(el, key) {
     el.querySelectorAll('button').forEach(b => {
       b.classList.toggle('on', String(cfg[key]) === b.dataset.v);
-      b.onclick = () => { cfg[key] = b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : b.dataset.v; seg(el, key); };
+      b.onclick = () => {
+        cfg[key] = b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : b.dataset.v;
+        document.querySelectorAll(`.seg[data-key="${key}"]`).forEach(g => seg(g, key));     // session screen and in-game window stay in sync
+        if (started && SPEED_KEYS.includes(key)) { SIM.setSpeeds(cfg); paceBtn(); }
+      };
     });
   }
   function initLoader() {
@@ -55,7 +60,7 @@ const UI = (() => {
   function start() {
     SIM.onLog = addLog;
     SIM.init({ ...cfg });
-    SIM.pace = +cfg.pace; paceBtn();
+    paceBtn();
     $('#loader').classList.add('hidden'); $('#app').classList.remove('hidden');
     STARS.init($('#stars-canvas'), $('#stars-dcb'));
     SAID.init($('#said-canvas'), $('#said-dcb'));
@@ -176,7 +181,8 @@ const UI = (() => {
     document.querySelectorAll('.tab').forEach(t => t.onclick = () => setView(t.dataset.view));
     $('#btn-pause').onclick = togglePause;
     document.querySelectorAll('.rate').forEach(b => b.onclick = () => setRate(+b.dataset.r));
-    $('#btn-pace').onclick = () => { const k = Object.keys(PACE); cfg.pace = k[(k.indexOf(cfg.pace) + 1) % k.length]; SIM.pace = +cfg.pace; paceBtn(); };
+    $('#btn-speeds').onclick = () => $('#speeds').classList.toggle('hidden');
+    $('#speeds-close').onclick = () => $('#speeds').classList.add('hidden');
     document.querySelectorAll('.skip').forEach(b => b.onclick = () => skip(+b.dataset.s));
     $('#btn-help').onclick = toggleHelp; $('#help-close').onclick = toggleHelp;
     $('#btn-audio').onclick = () => openAudio();
@@ -218,7 +224,7 @@ const UI = (() => {
     $('#vs-tx').onmousedown = () => PTT.begin(); $('#vs-tx').onmouseup = () => PTT.end(); $('#vs-tx').onmouseleave = () => PTT.isHolding() && PTT.end();
     $('#vs-ptt').textContent = AUDIO_CFG.pttLabel;
   }
-  function paceBtn() { const b = $('#btn-pace'); if (b) b.textContent = 'PACE ' + PACE[cfg.pace]; }
+  function paceBtn() { const b = $('#btn-speeds'); if (b) b.textContent = 'SPEEDS · ' + (PACE[cfg.pace] || cfg.pace + '×') + (cfg.appr === 'min' ? ' · MAS' : ''); }
   function toggleHelp() { $('#help').classList.toggle('hidden'); }
   function togglePause() { SIM.paused = !SIM.paused; $('#btn-pause').textContent = SIM.paused ? '▶ RESUME' : '❚❚ PAUSE'; $('#btn-pause').classList.toggle('on', SIM.paused); if (SIM.paused && window.speechSynthesis) speechSynthesis.cancel(); }
   function setRate(r) { SIM.rate = [1, 2, 4].includes(r) ? r : 1; document.querySelectorAll('.rate').forEach(b => b.classList.toggle('on', +b.dataset.r === SIM.rate)); }
@@ -343,6 +349,7 @@ const UI = (() => {
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (!SIM.paused) { let rem = dt * SIM.rate * (SIM.pace || 0.6); while (rem > 0) { const s = Math.min(0.1, rem); SIM.step(s); rem -= s; } }
+    SAID.safety();
     if (view === 'stars' || view === 'split') STARS.draw();
     if (view === 'said' || view === 'split') SAID.draw();
     renderPanels(false);

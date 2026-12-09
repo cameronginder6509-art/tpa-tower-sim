@@ -162,3 +162,6 @@ h1 span { color: var(--acc); }
 .ptt.listen { background: #5a0d0d; border-color: #ff4d4d; color: #fff; } .ptt.listen b { color: #ffd0d0; }
 .ptt.proc { background: #4a3a05; border-color: #e0b020; color: #fff; } .ptt.ok { background: #0f3f19; border-color: #2fd16b; color: #fff; }
 .ptt.confirm { background: #0b3550; border-color: #4fc3f7; color: #fff; } .ptt.fail { background: #3f3a08; border-color: #e6d34a; color: #fff; }
+#speeds { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+#speeds .form, #scr-session .form { display: grid; gap: 10px; }
+.row.sub { margin-top: 6px; border-top: 1px solid #1e3a2a; padding-top: 10px; } .row.sub > span { color: var(--acc); font-weight: 700; }

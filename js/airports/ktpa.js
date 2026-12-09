@@ -64,7 +64,8 @@ for (const [a, b, name, cross] of D.EDGES) {
   (D.ADJ[b] = D.ADJ[b] || []).push({ to: a, name, cross, len });
 }
 // Dijkstra over the taxi graph. Returns [{x,y,node,cross,name}] excluding the start node.
-D.route = (from, to) => {
+// pen: optional extra cost per directed edge, keyed "from>to" (keeps opposing traffic apart)
+D.route = (from, to, pen) => {
   const dist = { [from]: 0 }, prev = {}, done = new Set();
   while (true) {
     let u = null, best = Infinity;
@@ -72,7 +73,7 @@ D.route = (from, to) => {
     if (u === null || u === to) break;
     done.add(u);
     for (const e of D.ADJ[u] || []) {
-      const nd = best + e.len + (e.cross ? 4000 : 0);
+      const nd = best + e.len + (e.cross ? 4000 : 0) + ((pen && pen[u + '>' + e.to]) || 0);
       if (nd < (dist[e.to] ?? Infinity)) { dist[e.to] = nd; prev[e.to] = { from: u, e }; }
     }
   }
@@ -110,9 +111,10 @@ D.SECTOR_NAME = { F: 'Tampa Approach', P: 'Tampa Approach', L: 'Tampa Approach',
 
 /* ---------- Aircraft performance ---------- */
 const CAT = {
-  J: { vapp: 140, vr: 150, vcl: 250, accel: 4.2, cr: 2600, dr: 1500, tr: 2.6, patOff: 1.6, patAlt: 1500, decel: 4.5, exitMin: 4800, taxi: 15 },
-  T: { vapp: 115, vr: 110, vcl: 200, accel: 3.4, cr: 1600, dr: 1200, tr: 3.0, patOff: 1.2, patAlt: 1500, decel: 4, exitMin: 3200, taxi: 14 },
-  P: { vapp: 70, vr: 58, vcl: 85, accel: 2.6, cr: 700, dr: 700, tr: 4.5, patOff: 0.8, patAlt: 1000, decel: 3, exitMin: 1500, taxi: 10, patSpd: 90 },
+  /* accel: kt/s on the takeoff roll (737 ~0-150 kt in ~30 s), cr: initial climb fpm, rot: seconds from Vr to liftoff */
+  J: { vapp: 140, vr: 150, vcl: 250, accel: 5.2, cr: 3200, rot: 3, dr: 1500, tr: 2.6, patOff: 1.6, patAlt: 1500, decel: 4.5, exitMin: 4800, taxi: 15 },
+  T: { vapp: 115, vr: 110, vcl: 200, accel: 4.2, cr: 2000, rot: 2.5, dr: 1200, tr: 3.0, patOff: 1.2, patAlt: 1500, decel: 4, exitMin: 3200, taxi: 14 },
+  P: { vapp: 70, vr: 58, vcl: 85, accel: 3.6, cr: 750, rot: 1.5, dr: 700, tr: 4.5, patOff: 0.8, patAlt: 1000, decel: 3, exitMin: 1500, taxi: 10, patSpd: 90 },
 };
 D.TYPES = {
   B737: ['J', 'E', 'Boeing 737', 'Boeing seven thirty seven', 135], B738: ['J', 'E', 'Boeing 737', 'Boeing seven thirty seven', 145], B739: ['J', 'E', 'Boeing 737', 'Boeing seven thirty seven', 148],
@@ -129,6 +131,7 @@ D.TYPES = {
 for (const k in D.TYPES) {
   const [cat, cwt, name, sp, vapp] = D.TYPES[k];
   D.TYPES[k] = { ...CAT[cat], cat, cwt, name, sp, vapp, vr: cat === 'P' ? CAT.P.vr : vapp + 10, icao: k };
+  if ('ABC'.includes(cwt)) Object.assign(D.TYPES[k], { accel: 4.4, cr: 2600, rot: 4 });   // heavies: longer roll, slower rotation
 }
 D.GA_TEL = { C172: 'Cessna', C182: 'Cessna', PA28: 'Cherokee', SR22: 'Cirrus', BE36: 'Bonanza', DA40: 'Diamond', PA34: 'Seneca', C68A: 'November', E55P: 'November', CL35: 'November', GLF5: 'November' };
 

@@ -268,6 +268,28 @@ const CMD = (() => {
       ac.onFreqPending = true;
     });
   };
+  /* ---- speed adjustment (5-7-2) ---- */
+  H.speed = (ac, tok, c) => {
+    needFreq(ac); if (!ac.air) err('ILL FNCT');
+    const v = +tok.slice(1), ti = ac.ti, lo = ti.cat === 'P' ? 70 : ti.vapp, hi = ti.cat === 'P' ? 140 : 250;
+    if (v < lo || v > hi) err('ILL SPD');
+    const verb = v < ac.gs - 3 ? 'reduce speed to' : v > ac.gs + 3 ? 'increase speed to' : 'maintain';
+    const sp = PH.group(String(v));
+    c.say.push(P(`${verb} ${v}${verb === 'maintain' ? ' knots' : ''}`, `${verb} ${sp}${verb === 'maintain' ? ' knots' : ''}`));
+    c.rb.push(P(`${verb.replace(' speed', '')} ${v}`, `${verb.replace(' speed', '')} ${sp}`));
+    c.acts.push(() => { ac.spdAsg = v; });
+  };
+  H.MAS = (ac, arg, c) => {
+    needFreq(ac); if (!ac.air) err('ILL FNCT');
+    c.say.push(P('reduce to minimum approach speed')); c.rb.push(P('minimum approach speed'));
+    c.acts.push(() => { ac.spdAsg = 'min'; });
+  };
+  H.FAS = H.MAS;
+  H.RNS = (ac, arg, c) => {
+    needFreq(ac); if (!ac.air) err('ILL FNCT');
+    c.say.push(P('resume normal speed')); c.rb.push(P('resume normal speed'));
+    c.acts.push(() => { ac.spdAsg = null; });
+  };
   H.X = (ac, arg, c) => { c.coordOnly = true; c.acts.push(() => { ac.dead = true; SIM.coord = SIM.coord.filter(x => x.ac !== ac); }); };
   H.squawk = (ac, tok, c) => { needFreq(ac); const s = tok.slice(2); c.say.push(P(`squawk ${s}`, `squawk ${PH.digits(s)}`)); c.rb.push(P(`squawk ${s}`, `squawk ${PH.digits(s)}`)); c.acts.push(() => { ac.sq = s; }); };
   H.ID = (ac, arg, c) => { needFreq(ac); c.say.push(P('ident')); c.rb.push(P('ident')); c.acts.push(() => { ac.identT = SIM.t; }); };
@@ -297,6 +319,7 @@ const CMD = (() => {
       else if (/^[ACD]\d{1,3}$/.test(t)) H.altitude(ac, t, c);
       else if (/^360[LR]$/.test(t)) H.orbit(ac, t, c);
       else if (/^SQ[0-7]{4}$/.test(t)) H.squawk(ac, t, c);
+      else if (/^S\d{2,3}$/.test(t)) H.speed(ac, t, c);
       else err('ILL FNCT');
     }
     if (c.say.length) {
@@ -329,6 +352,7 @@ const CMD = (() => {
     ['RH', 'Fly runway heading'],
     ['A## / C## / D##', 'Maintain / climb / descend (hundreds of feet, e.g. C30)'],
     ['FC', 'Frequency change: Ground 121.7 after landing, Departure after takeoff, Approach after a go-around'],
+    ['S### / MAS / RNS', 'Reduce / increase speed to ### knots · reduce to minimum approach speed · resume normal speed'],
     ['ELD / ERD [rwy]', 'Enter left / right downwind, report midfield'],
     ['ELB / ERB [rwy]', 'Enter left / right base, report base'],
     ['SI [rwy]', 'Make straight-in, report 3 mile final'],
